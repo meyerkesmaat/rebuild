@@ -1,0 +1,89 @@
+import { useEffect, type ReactNode } from "react";
+import { fmt, iso, parse } from "../lib/dates.ts";
+
+/** Renders app-authored text that contains <b> tags. Never pass user input here. */
+export const Rich = ({ html, className }: { html: string; className?: string }) => <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+
+export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
+  return <button className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
+}
+
+export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
+  return <span className="seg" role="group" aria-label={label}>
+    {options.map(([k, l]) => <button key={k} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}
+  </span>;
+}
+
+export function Rate({ value, onChange, label }: { value?: number; onChange: (v: number) => void; label: string }) {
+  return <div className="rate" role="group" aria-label={label}>
+    {[1, 2, 3, 4, 5].map(n => <button key={n} aria-pressed={value === n} onClick={() => onChange(n)}>{n}</button>)}
+  </div>;
+}
+
+export function Modal({ children, onClose, label }: { children: ReactNode; onClose: () => void; label: string }) {
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
+  return <div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+    <div className="sheet">{children}</div>
+  </div>;
+}
+
+export function Confetti() {
+  const colors = ["var(--accent)", "var(--warn)", "var(--heat-2)", "var(--bad)"];
+  return <div className="confetti" aria-hidden="true">
+    {Array.from({ length: 40 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, background: colors[i % 4], animationDelay: `${(i % 10) * 0.08}s` }} />)}
+  </div>;
+}
+
+function niceStep(x: number) { const p = Math.pow(10, Math.floor(Math.log10(x || 1))); const n = x / p; return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p; }
+
+export type Pt = [string, number, boolean?];
+export interface Series { pts: Pt[]; dots?: boolean; line?: boolean }
+
+export function LineChart({ series, label, band }: { series: Series[]; label: string; band?: (d: string) => number }) {
+  const all = series.flatMap(s => s.pts);
+  if (!all.length) return null;
+  const W = 520, H = 220, L = 52, R = 14, T = 16, B = 32;
+  const ds = all.map(p => p[0]).sort(), t0 = parse(ds[0]).getTime(), t1 = Math.max(parse(ds[ds.length - 1]).getTime(), t0 + 6 * 864e5);
+  const ys = all.map(p => p[1]);
+  if (band) ds.forEach(d => ys.push(band(d) - 0.5, band(d) + 0.5));
+  let y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const pY = Math.max(0.5, (y1 - y0) * 0.12); y0 = Math.floor(y0 - pY); y1 = Math.ceil(y1 + pY);
+  const X = (d: string) => L + ((parse(d).getTime() - t0) / (t1 - t0)) * (W - L - R), Y = (v: number) => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B);
+  const step = niceStep((y1 - y0) / 4), grid: number[] = [];
+  for (let v = Math.ceil(y0 / step) * step; v <= y1 + 1e-9; v += step) grid.push(v);
+  let bandPts = "";
+  if (band) {
+    const days = Math.round((t1 - t0) / 864e5), st = Math.max(1, Math.floor(days / 40)), top: string[] = [], bot: string[] = [];
+    for (let i = 0; i <= days; i += st) { const d = iso(new Date(t0 + i * 864e5)), x = X(d).toFixed(1); top.push(`${x},${Y(band(d) + 0.5).toFixed(1)}`); bot.unshift(`${x},${Y(band(d) - 0.5).toFixed(1)}`); }
+    bandPts = top.concat(bot).join(" ");
+  }
+  const single = series.length === 1;
+  return <svg className="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+    {grid.map(v => <g key={v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke="var(--line)" strokeWidth={1} /><text x={L - 8} y={Y(v) + 6} textAnchor="end">{+v.toFixed(1)}</text></g>)}
+    {band && <polygon points={bandPts} fill="var(--accent)" opacity={0.14} />}
+    {series.map((s, si) => <g key={si}>
+      {s.dots && s.pts.map((p, i) => <circle key={i} cx={X(p[0])} cy={Y(p[1])} r={3} fill={p[2] ? "var(--warn)" : "var(--muted)"} opacity={p[2] ? 1 : 0.55} />)}
+      {s.line && s.pts.length > 0 && <>
+        {single && <polygon points={`${X(s.pts[0][0])},${H - B} ${s.pts.map(p => `${X(p[0])},${Y(p[1])}`).join(" ")} ${X(s.pts[s.pts.length - 1][0])},${H - B}`} fill="var(--accent)" opacity={0.1} />}
+        <polyline points={s.pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ")} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+        {single && s.pts.length < 40 && s.pts.map((p, i) => <circle key={i} cx={X(p[0])} cy={Y(p[1])} r={2.5} fill="var(--accent)" />)}
+        <circle cx={X(s.pts[s.pts.length - 1][0])} cy={Y(s.pts[s.pts.length - 1][1])} r={5} fill="var(--surface)" stroke="var(--accent)" strokeWidth={2.5} />
+      </>}
+    </g>)}
+    <text x={L} y={H - 8}>{fmt(ds[0], { day: "numeric", month: "short" })}</text>
+    <text x={W - R} y={H - 8} textAnchor="end">{fmt(iso(new Date(t1)), { day: "numeric", month: "short" })}</text>
+  </svg>;
+}
+
+export function Sparkline({ pts, label }: { pts: number[]; label: string }) {
+  if (pts.length < 2) return null;
+  const W = 120, H = 36, min = Math.min(...pts), max = Math.max(...pts), rng = max - min || 1;
+  const xy = pts.map((v, i) => [(i / (pts.length - 1)) * (W - 6) + 3, H - 4 - ((v - min) / rng) * (H - 8)]);
+  const last = xy[xy.length - 1];
+  return <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+    <polyline points={xy.map(p => p.join(",")).join(" ")} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <circle cx={last[0]} cy={last[1]} r={3.5} fill="var(--surface)" stroke="var(--accent)" strokeWidth={2} />
+  </svg>;
+}
+
+export const clean = (v: string) => String(v || "").replace(",", ".").replace(/[^0-9.\-]/g, "");

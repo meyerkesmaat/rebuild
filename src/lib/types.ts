@@ -1,0 +1,94 @@
+export type Theme = "auto" | "light" | "dark";
+
+export interface Profile {
+  setupDone: boolean;
+  surgeryDate: string | null;
+  /** First day training is allowed. Everything before is the recovery phase. */
+  clearance: string;
+  /** Weight to hold until the first build block starts. */
+  holdKg: number;
+  mt: boolean;
+  theme: Theme;
+  unavailable: Record<string, boolean>;
+  /** Custom weight step per exercise id, overriding the default. */
+  steps: Record<string, number>;
+  /** Saved machine settings per exercise id (seat height, pad, grip). */
+  machine: Record<string, string>;
+  kcalStart: number | null;
+  /** Calorie target approved in a weekly check-in. */
+  kcalTarget: number | null;
+  /** Per-date day overrides from rescheduling: a day key, "moved" or "skipped". */
+  overrides: Record<string, string>;
+}
+
+export interface SetEntry { w: string; r: string; rpe: string; done: boolean; t?: number }
+
+export interface Checkin { sleep: number; soreness: number; energy: number }
+
+export interface Session {
+  id: string;
+  date: string;
+  day: string;
+  sets: Record<string, SetEntry[]>;
+  swaps: Record<string, string>;
+  notes: Record<string, string>;
+  /** Exercises flagged "felt something" (pain or pulling). */
+  flags: Record<string, boolean>;
+  order?: string[];
+  skipped: Record<string, boolean>;
+  checkin?: Checkin;
+  light?: boolean;
+  startedAt?: number;
+  finishedAt?: number;
+  updated?: number;
+}
+
+export interface BodyEntry {
+  date: string;
+  w?: number;
+  kcal?: number;
+  p?: number;
+  pOk?: boolean;
+  tags?: string[];
+  waist?: number;
+  updated?: number;
+}
+
+export interface PhotoMeta { id: string; date: string; pose: "front" | "side" | "back"; created: number }
+
+export interface WeeklyCheckin {
+  id: string; // monday of the reviewed week
+  created: number;
+  rate: number | null;
+  verdict: string | null;
+  workouts: number;
+  workoutsPlanned: number;
+  weighins: number;
+  foodDays: number;
+  proteinDays: number;
+  kcalOld: number | null;
+  kcalNew: number | null;
+  applied: boolean;
+}
+
+export interface Ctx {
+  profile: Profile;
+  sessions: Record<string, Session>;
+  body: Record<string, BodyEntry>;
+  today: string;
+}
+
+export const DEFAULT_PROFILE: Profile = {
+  setupDone: false,
+  surgeryDate: null,
+  clearance: "",
+  holdKg: 0,
+  mt: false,
+  theme: "auto",
+  unavailable: {},
+  steps: {},
+  machine: {},
+  kcalStart: null,
+  kcalTarget: null,
+  overrides: {}
+};

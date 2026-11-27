@@ -1,0 +1,87 @@
+// Logic checks for the program, progression and body engines. Run: npm test
+import assert from "node:assert/strict";
+import { basePlan, dayKey, missedDay, nextFreeDay, phase, sessionPlan } from "../src/lib/program.ts";
+import { plan, sessionPRs } from "../src/lib/progression.ts";
+import { calorieAdvice, trendMap, verdictAt } from "../src/lib/body.ts";
+import { DEFAULT_PROFILE, type Ctx, type Profile, type Session } from "../src/lib/types.ts";
+import { addDays } from "../src/lib/dates.ts";
+
+const profile: Profile = { ...DEFAULT_PROFILE, setupDone: true, clearance: "2026-12-15", holdKg: 67 };
+const ctx = (over: Partial<Ctx> = {}): Ctx => ({ profile, sessions: {}, body: {}, today: "2027-01-20", ...over });
+const ses = (date: string, day: string, sets: Record<string, [number, number, number?][]>, extra: Partial<Session> = {}): Session => ({
+  id: `s-${date}-${day}`, date, day, swaps: {}, notes: {}, flags: {}, skipped: {},
+  sets: Object.fromEntries(Object.entries(sets).map(([id, a]) => [id, a.map(([w, r, rpe]) => ({ w: String(w), r: String(r), rpe: rpe == null ? "" : String(rpe), done: true }))])),
+  ...extra
+});
+let n = 0; const t = (name: string, fn: () => void) => { fn(); n++; console.log("ok -", name); };
+
+t("phases", () => {
+  assert.equal(phase(profile, "2026-12-14").key, "recovery");
+  assert.equal(phase(profile, "2026-12-15").name, "Re-entry");
+  assert.equal(phase(profile, "2027-01-04").name, "Build 1");
+  assert.equal(phase(profile, "2027-02-08").deload, true);
+  assert.equal(phase(profile, "2027-02-15").name, "Build 2");
+});
+t("low volume: never more than 2 sets", () => {
+  for (let d = "2026-12-15"; d < "2027-04-01"; d = addDays(d, 1)) for (const it of basePlan(profile, d, dayKey(profile, d))) assert.ok(it.sets <= 2, `${d} ${it.id} ${it.sets}`);
+});
+t("no missing equipment in the plan", () => {
+  for (let d = "2027-01-04"; d < "2027-04-01"; d = addDays(d, 1)) for (const it of basePlan(profile, d, dayKey(profile, d))) assert.ok(!["belt", "pendulum", "tbar", "sealrow"].includes(it.id));
+});
+t("weight up when top set hits the top of the range", () => {
+  const c = ctx({ sessions: { a: ses("2027-01-04", "pull", { latpd: [[70, 10, 10], [62.5, 9, 10]] }) } });
+  const p = plan(c, basePlan(profile, "2027-01-11", "pull")[0], "2027-01-11");
+  assert.equal(p.badge, "up"); assert.equal(p.ws[0], 72.5); assert.equal(p.ws[1], 65);
+});
+t("custom weight step is used", () => {
+  const c = ctx({ profile: { ...profile, steps: { latpd: 5 } }, sessions: { a: ses("2027-01-04", "pull", { latpd: [[70, 10, 10], [62.5, 9, 10]] }) } });
+  const p = plan(c, basePlan(c.profile, "2027-01-11", "pull")[0], "2027-01-11");
+  assert.equal(p.ws[0], 75);
+});
+t("hold and beat reps in between", () => {
+  const c = ctx({ sessions: { a: ses("2027-01-04", "pull", { latpd: [[70, 9, 10], [62.5, 10, 10]] }) } });
+  const p = plan(c, basePlan(profile, "2027-01-11", "pull")[0], "2027-01-11");
+  assert.equal(p.badge, "hold"); assert.equal(p.ws[0], 70); assert.equal(p.ws[1], 65); assert.equal(p.reps[0], "10");
+});
+t("drop when below the range", () => {
+  const c = ctx({ sessions: { a: ses("2027-01-04", "pull", { latpd: [[70, 6, 10]] }) } });
+  assert.equal(plan(c, basePlan(profile, "2027-01-11", "pull")[0], "2027-01-11").badge, "down");
+});
+t("pain flag makes it one step lighter", () => {
+  const c = ctx({ sessions: { a: ses("2027-01-04", "pull", { latpd: [[70, 10, 10]] }, { flags: { latpd: true } }) } });
+  const p = plan(c, basePlan(profile, "2027-01-11", "pull")[0], "2027-01-11");
+  assert.equal(p.badge, "flag"); assert.equal(p.ws[0], 67.5);
+});
+t("re-entry chest cap allows one step", () => {
+  const c = ctx({ sessions: { a: ses("2026-12-15", "push", { mpress: [[20, 12, 5], [20, 12, 5]] }) } });
+  const p = plan(c, basePlan(profile, "2026-12-22", "push")[0], "2026-12-22");
+  assert.equal(p.ws[0], 22.5);
+});
+t("light day drops back-off sets", () => {
+  const s = ses("2027-01-11", "pull", {}, { light: true });
+  assert.equal(sessionPlan(profile, "2027-01-11", "pull", s)[0].sets, 1);
+});
+t("order and skip", () => {
+  const s = ses("2027-01-11", "pull", {}, { order: ["wrist", "latpd"], skipped: { sacr: true } });
+  const pl = sessionPlan(profile, "2027-01-11", "pull", s);
+  assert.equal(pl[0].id, "wrist"); assert.equal(pl.find(x => x.id === "sacr")!.skipped, true);
+});
+t("missed day detection and free day", () => {
+  const m = missedDay(profile, {}, "2027-01-13");
+  assert.deepEqual(m, { date: "2027-01-11", dk: "pull" });
+  assert.equal(nextFreeDay(profile, "2027-01-13"), "2027-01-14");
+});
+t("PRs", () => {
+  const a = ses("2027-01-04", "pull", { latpd: [[70, 9]] }), b = ses("2027-01-11", "pull", { latpd: [[72.5, 8]] });
+  assert.equal(sessionPRs({ a, b }, b)[0].kind, "weight");
+});
+t("body trend, verdict and calories", () => {
+  const body: Ctx["body"] = {};
+  for (let i = 27; i >= 0; i--) { const d = addDays("2027-01-20", -i); body[d] = { date: d, w: 67 + (27 - i) * 0.035, kcal: 2600 }; }
+  const tm = trendMap(body, "2027-01-20");
+  const v = verdictAt(profile, body, tm, "2027-01-20");
+  assert.ok(v && v.k === "ok", JSON.stringify(v));
+  const ca = calorieAdvice(profile, body, "2027-01-20");
+  assert.equal(ca.src, "tdee"); assert.ok(ca.target! > 2000 && ca.target! < 3000);
+});
+console.log(`\n${n} checks passed`);

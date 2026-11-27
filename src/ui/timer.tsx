@@ -1,0 +1,49 @@
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { pad } from "../lib/dates.ts";
+
+const TimerCtx = createContext<{ start: (sec: number, label: string) => void } | null>(null);
+export const useTimer = () => useContext(TimerCtx)!;
+
+export function TimerProvider({ children }: { children: ReactNode }) {
+  const [end, setEnd] = useState(0), [label, setLabel] = useState(""), [now, setNow] = useState(Date.now()), [shown, setShown] = useState(false);
+  const actx = useRef<AudioContext | null>(null), wake = useRef<WakeLockSentinel | null>(null), wantWake = useRef(false), beeped = useRef(false);
+
+  const keepAwake = useCallback(() => {
+    wantWake.current = true;
+    if (wake.current || !("wakeLock" in navigator)) return;
+    navigator.wakeLock.request("screen").then(l => { wake.current = l; l.addEventListener("release", () => { wake.current = null; }); }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    const v = () => { if (document.visibilityState === "visible") { if (wantWake.current) keepAwake(); setNow(Date.now()); } };
+    document.addEventListener("visibilitychange", v); return () => document.removeEventListener("visibilitychange", v);
+  }, [keepAwake]);
+
+  const start = useCallback((sec: number, l: string) => {
+    try { actx.current = actx.current || new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); } catch { /* sound unavailable */ }
+    keepAwake(); beeped.current = false;
+    setEnd(Date.now() + sec * 1000); setLabel(l); setShown(true); setNow(Date.now());
+  }, [keepAwake]);
+
+  useEffect(() => { if (!shown) return; const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, [shown]);
+
+  const left = Math.max(0, Math.round((end - now) / 1000));
+  useEffect(() => {
+    if (!shown || left > 0 || beeped.current) return;
+    beeped.current = true;
+    try {
+      const a = actx.current; if (a) { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.001, a.currentTime); g.gain.exponentialRampToValueAtTime(0.3, a.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 0.6); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + 0.65); }
+      navigator.vibrate?.([200, 100, 200]);
+    } catch { /* ignore */ }
+    const t = setTimeout(() => setShown(false), 6000); return () => clearTimeout(t);
+  }, [left, shown]);
+
+  return <TimerCtx.Provider value={{ start }}>
+    {children}
+    <div className="timer" hidden={!shown} aria-live="polite">
+      <strong>{Math.floor(left / 60)}:{pad(left % 60)}</strong>
+      <span className="lbl">{left > 0 ? "Rest · " + label : "Rest over. Next set!"}</span>
+      <button onClick={() => { setEnd(e => Math.max(e, Date.now()) + 30000); beeped.current = false; }}>+30s</button>
+      <button onClick={() => setShown(false)}>Done</button>
+    </div>
+  </TimerCtx.Provider>;
+}

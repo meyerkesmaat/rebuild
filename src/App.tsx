@@ -1,0 +1,71 @@
+import { useCallback, useEffect, useState } from "react";
+import { useStore } from "./lib/store.tsx";
+import { isConfigured } from "./lib/firebase-config.ts";
+import { todoItems } from "./lib/todo.ts";
+import { checkinDue } from "./lib/checkin.ts";
+import SignIn from "./screens/SignIn.tsx";
+import Setup from "./screens/Setup.tsx";
+import Home from "./screens/Home.tsx";
+import Workout from "./screens/Workout.tsx";
+import Body from "./screens/Body.tsx";
+import Progress from "./screens/Progress.tsx";
+import Program from "./screens/Program.tsx";
+
+export type View = "home" | "workout" | "body" | "progress" | "program";
+const VIEWS: View[] = ["home", "workout", "body", "progress", "program"];
+export interface Nav { go: (v: View, date?: string) => void; date: string; setDate: (d: string) => void }
+
+const icons: Record<View, JSX.Element> = {
+  home: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z" /></svg>,
+  workout: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12" /></svg>,
+  body: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="4" y="4" width="16" height="16" rx="4" /><path d="M9 9.5a4 4 0 0 1 6 0M12 9.5l1.2-1.8" /></svg>,
+  progress: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 20h18M5 16l5-5 4 3 6-7" /></svg>,
+  program: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 6h16M4 12h10M4 18h7" /></svg>
+};
+const names: Record<View, string> = { home: "Home", workout: "Workout", body: "Body", progress: "Progress", program: "Program" };
+
+function useHashView(): [View, (v: View) => void] {
+  const read = () => { const h = location.hash.replace("#", "") as View; return VIEWS.includes(h) ? h : "home"; };
+  const [v, setV] = useState<View>(read);
+  useEffect(() => { const f = () => { setV(read()); window.scrollTo(0, 0); }; window.addEventListener("hashchange", f); return () => window.removeEventListener("hashchange", f); }, []);
+  return [v, (nv: View) => { if (location.hash !== "#" + nv) location.hash = nv; else window.scrollTo(0, 0); }];
+}
+
+export default function App() {
+  const st = useStore();
+  const [view, setView] = useHashView();
+  const [date, setDate] = useState(st.today);
+  useEffect(() => { setDate(st.today); }, [st.today]);
+
+  useEffect(() => {
+    const t = st.profile.theme, root = document.documentElement;
+    if (t === "light" || t === "dark") root.setAttribute("data-theme", t); else root.removeAttribute("data-theme");
+    try { localStorage.setItem("rebuild-theme", t); } catch { /* private mode */ }
+  }, [st.profile.theme]);
+
+  const go = useCallback((v: View, d?: string) => { if (d) setDate(d); setView(v); }, [setView]);
+
+  if (st.user === undefined || (st.user && !st.loaded)) return <div className="center"><p className="muted">Loading your training…</p></div>;
+  if (!st.user) return <SignIn />;
+  if (!st.profile.setupDone) return <Setup />;
+
+  const nav: Nav = { go, date, setDate };
+  const open = todoItems(st.ctx, st.today, checkinDue(st.ctx, st.checkins)).length;
+  return <>
+    <main className="app">
+      {view === "home" && <Home nav={nav} />}
+      {view === "workout" && <Workout nav={nav} />}
+      {view === "body" && <Body />}
+      {view === "progress" && <Progress />}
+      {view === "program" && <Program />}
+      {st.saveError && <p className="status error" role="status">{st.saveError}</p>}
+      {!isConfigured() && <p className="status">Local mode: your data is saved on this device only, until Firebase is connected.</p>}
+    </main>
+    <div className="tabs"><nav aria-label="Sections">
+      {VIEWS.map(v => <a key={v} href={"#" + v} className={view === v ? "on" : ""} aria-current={view === v ? "page" : undefined}
+        onClick={() => { if (v === "workout") setDate(st.today); }}>
+        {icons[v]}{names[v]}{v === "home" && open > 0 && <span className="tbadge" aria-label={`${open} open to-dos`}>{open}</span>}
+      </a>)}
+    </nav></div>
+  </>;
+}
