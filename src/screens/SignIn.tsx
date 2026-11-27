@@ -11,13 +11,17 @@ const MSG: Record<string, string> = {
   "auth/invalid-email": "That doesn't look like an email address.",
   "auth/popup-closed-by-user": "The Google window was closed before you finished signing in.",
   "auth/popup-blocked": "Your browser blocked the Google window. Use email and password instead.",
-  "auth/network-request-failed": "No connection. Check your internet and try again."
+  "auth/network-request-failed": "No connection. Check your internet and try again.",
+  "auth/operation-not-allowed": "This sign-in method is switched off in Firebase. Turn it on under Authentication → Sign-in method.",
+  "auth/unauthorized-domain": "This website isn't allowed to sign in yet. Add it under Firebase → Authentication → Settings → Authorized domains.",
+  "auth/configuration-not-found": "Firebase Authentication isn't set up yet. Open Authentication in the Firebase console and click Get started.",
+  "auth/too-many-requests": "Too many attempts. Wait a few minutes and try again."
 };
 
 export default function SignIn() {
   const [mode, setMode] = useState<"in" | "up">("in");
   const [email, setEmail] = useState(""), [pw, setPw] = useState(""), [err, setErr] = useState(""), [info, setInfo] = useState(""), [busy, setBusy] = useState(false);
-  const fail = (e: unknown) => setErr(MSG[(e as { code?: string }).code ?? ""] ?? "Sign-in didn't work. Try again.");
+  const fail = (e: unknown) => { const code = (e as { code?: string }).code ?? ""; setErr(MSG[code] ?? `Sign-in didn't work${code ? ` (${code})` : ""}. Try again.`); };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); if (!auth) return; setErr(""); setInfo(""); setBusy(true);
