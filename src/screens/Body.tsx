@@ -8,8 +8,8 @@ import type { PhotoMeta } from "../lib/types.ts";
 import { clean, LineChart, Modal, Seg } from "../ui/common.tsx";
 
 const VCOPY = {
-  hold: { ok: "Holding steady. Exactly right before the build starts.", fast: "Gaining while you should be holding. Trim about 150 kcal a day.", slow: "Losing weight. Add about 150 kcal a day so you keep your muscle." },
-  build: { ok: "Right in the lean-gain range (target about +0.12 kg a week).", fast: "Faster than muscle can grow; the extra is mostly fat. Eat about 150 kcal less a day.", slow: "Barely gaining. Add about 150 kcal a day." }
+  hold: { ok: "Holding steady.", fast: "Gaining. Eat ~150 kcal less a day.", slow: "Losing. Eat ~150 kcal more a day." },
+  build: { ok: "Lean-gain range.", fast: "Too fast: mostly fat. Eat ~150 kcal less a day.", slow: "Too slow. Eat ~150 kcal more a day." }
 };
 
 export default function Body() {
@@ -29,23 +29,23 @@ export default function Body() {
   const pillCls = { ok: "ok", fast: "bad", slow: "warn" }, pillTxt = { ok: "On track", fast: "Too fast", slow: build ? "Too slow" : "Losing" };
 
   const lw = lastWaist(body, today), lw4 = lw ? lastWaist(body, addDays(lw, -25)) : null;
-  let waistTxt = "Measure your waist once a week at the navel, relaxed, in the morning. It tells muscle from fat.";
+  let waistTxt = "Once a week, at the navel. Tells muscle from fat.";
   if (lw && lw4 && lw4 !== lw) {
     const dw = body[lw].waist! - body[lw4].waist!, dwt = (tm[lw] ?? 0) - (tm[lw4] ?? 0), wks = Math.max(1, daysBetween(lw4, lw) / 7);
     waistTxt = `Since ${fmt(lw4, { day: "numeric", month: "short" })}: waist ${dw >= 0 ? "+" : ""}${dw.toFixed(1)} cm, weight ${dwt >= 0 ? "+" : ""}${dwt.toFixed(1)} kg. ` +
-      ((dw / wks) * 4 > 1 ? "Your waist is growing fast: a sign of fat gain. Slow the bulk down." : dwt > 0.3 && dw <= 0.5 ? "Weight up, waist steady: mostly lean gain." : "Steady. Keep measuring weekly.");
+      ((dw / wks) * 4 > 1 ? "Growing fast: likely fat. Slow down." : dwt > 0.3 && dw <= 0.5 ? "Mostly lean gain." : "Steady.");
   }
   const target = profile.kcalTarget ?? ca.target;
 
   return <>
-    <header className="head"><span className="eyebrow">Body</span><h1>Weight, food and trend</h1></header>
+    <header className="head"><h1>Body</h1></header>
 
     <section className="card">
       <div className="row"><h2>This week's verdict</h2>{v && <span className={"pill " + pillCls[v.k]}>{pillTxt[v.k]}</span>}</div>
       {v ? <>
-        <div className="row start" style={{ alignItems: "baseline" }}><span className="big">{v.r >= 0 ? "+" : ""}{v.r.toFixed(2)}</span><span className="muted">kg per week (trend, last 2 weeks)</span></div>
-        <p>{(build ? VCOPY.build : VCOPY.hold)[v.k]}{v.k !== "ok" && (firm ? <b> Two weeks in a row, so make the change now.</b> : " If next week shows the same, make the change.")}</p>
-      </> : <p className="muted">Weigh in daily. After 7 weigh-ins over 2 weeks you get a verdict: on track, too fast or too slow. You have {weighCount(body, today, 14)}.</p>}
+        <div className="row start" style={{ alignItems: "baseline" }}><span className="big">{v.r >= 0 ? "+" : ""}{v.r.toFixed(2)}</span><span className="muted">kg / week</span></div>
+        <p>{(build ? VCOPY.build : VCOPY.hold)[v.k]}{v.k !== "ok" && (firm ? <b> 2 weeks in a row: change it now.</b> : " Change it if next week agrees.")}</p>
+      </> : <p className="muted small">Verdict after 7 weigh-ins in 2 weeks ({weighCount(body, today, 14)}/7).</p>}
       <div className="stats">
         <div className="stat"><b>{tm[today] != null ? tm[today].toFixed(1) : "–"}</b><span>trend, kg</span></div>
         <div className="stat"><b>{targetBW(profile, today).toFixed(1)}</b><span>target, kg</span></div>
@@ -57,17 +57,15 @@ export default function Body() {
       {raw.length ? <>
         <LineChart series={[{ pts: raw, dots: true }, { pts: trendPts, line: true }]} label="Bodyweight and trend" band={d => targetBW(profile, d)} />
         <div className="legend"><span><i style={{ background: "var(--muted)" }} />daily weigh-in</span><span><i style={{ background: "var(--warn)" }} />tagged day</span><span><i style={{ background: "var(--accent)" }} />trend</span><span><i style={{ background: "var(--soft)" }} />target</span></div>
-      </> : <p className="muted small">Your daily weights appear here as dots, with a smoothed trend line through them. Single days jump around by up to 1 kg from water and food; the trend shows what's really happening.</p>}
-      <p className="small muted">Target: hold about {profile.holdKg} kg until {fmt(buildStart(profile), { day: "numeric", month: "short" })}, then gain about 0.5 kg a month.</p>
+      </> : <p className="muted small">Daily weigh-ins appear here with a smoothed trend line.</p>}
     </section>
 
     <section className="card"><h2>Calories</h2>
       {target && <div className="row start" style={{ alignItems: "baseline" }}><span className="big">{target.toLocaleString("en-GB")}</span><span className="muted">kcal a day{profile.kcalTarget ? " · from your check-in" : ""}</span></div>}
-      <p className="small">{ca.src === "tdee" ? <>Your real maintenance is about <b>{ca.tdee!.toLocaleString("en-GB")} kcal</b>, worked out from {ca.n} days of food logs and your weight trend. {build ? "The suggestion includes a 150 kcal surplus for lean gain." : "Eat at maintenance until the build starts."}</>
-        : ca.src === "start" ? <>Based on your estimate{ca.adj ? `, ${ca.adj > 0 ? "plus" : "minus"} 150 because of your 2-week trend` : ""}. Log calories on 10 of the next 14 days and the app works out your real maintenance ({ca.n}/10 so far).</>
-        : <>Enter what you eat on a normal day. Not sure? People your size who lift 5 days and do Muay Thai usually land around 2,400–2,700 kcal.</>}</p>
-      {ca.target && profile.kcalTarget && ca.target !== profile.kcalTarget && <p className="small muted">The latest suggestion is {ca.target.toLocaleString("en-GB")} kcal. Your next weekly check-in will offer it.</p>}
-      <div className="row start"><span className="small"><b>Your usual daily calories</b></span>
+      <p className="small muted">{ca.src === "tdee" ? <>Maintenance ≈ <b>{ca.tdee!.toLocaleString("en-GB")} kcal</b>{build ? " + 150 surplus" : ""}</>
+        : ca.src === "start" ? <>From your estimate{ca.adj ? ` ${ca.adj > 0 ? "+" : "−"}150` : ""}. Log 10 days to learn your real maintenance ({ca.n}/10).</>
+        : <>Enter your usual calories (most people your size: 2,400–2,700).</>}</p>
+            <div className="row start"><span className="small"><b>Usual calories</b></span>
         <input className="num" inputMode="numeric" value={kIn} placeholder="kcal" onChange={e => setKIn(e.target.value)} aria-label="Usual daily calories" />
         <button className="btn ghost sm" onClick={() => { const k = parseInt(clean(kIn), 10); if (kIn.trim() && !(k >= 1000 && k <= 6000)) { setMsg("Enter daily calories between 1000 and 6000."); return; } st.updateProfile({ kcalStart: kIn.trim() ? k : null }); setMsg("Saved."); }}>Save</button></div>
       <div className="stats">
@@ -123,14 +121,14 @@ function Photos() {
   const metas = st.photos, pair = sel.map(id => metas.find(m => m.id === id)).filter((m): m is PhotoMeta => !!m).sort((a, b) => (a.date < b.date ? -1 : 1));
   return <section className="card">
     <div className="row"><h2>Progress photos</h2><Seg value={pose} onChange={setPose} label="Pose" options={[["front", "Front"], ["side", "Side"], ["back", "Back"]]} /></div>
-    <p className="small muted">Same spot, same light, same time of day, every 2–4 weeks. Photos are private to your account.</p>
+    <p className="xs muted">Same spot and light, every 2–4 weeks. Private to you.</p>
     <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={e => add(e.target.files?.[0])} />
     <button className="btn sm" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => file.current?.click()}>{busy ? "Saving…" : `Add ${pose} photo`}</button>
     {err && <p className="error">{err}</p>}
     {metas.length > 0 ? <>
-      <p className="xs muted">Tap two photos to compare them side by side.</p>
+      <p className="xs muted">Tap two to compare.</p>
       <div className="photos">{metas.map(m => <Thumb key={m.id} meta={m} selected={sel.includes(m.id)} onClick={() => toggle(m.id)} />)}</div>
-    </> : <p className="small muted">No photos yet. Your first one becomes the baseline to compare against.</p>}
+    </> : <p className="small muted">Your first photo becomes the baseline.</p>}
     {pair.length === 2 && <Modal label="Compare photos" onClose={() => setSel([])}>
       <h2>{daysBetween(pair[0].date, pair[1].date)} days apart</h2>
       <div className="compare">{pair.map(m => <Full key={m.id} id={m.id} label={`${fmt(m.date)} · ${m.pose}`} />)}</div>

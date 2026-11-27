@@ -2,8 +2,8 @@ import { useState } from "react";
 import type { Nav } from "../App.tsx";
 import { emptySession, sid, useStore } from "../lib/store.tsx";
 import { addDays, daysBetween, fmt, monday, parse, WD } from "../lib/dates.ts";
-import { coachNotes, DAYS, dayKey, EX, phase, r1, sessionPlan, stepFor, targetRir, techText, warmupText, type PlanItem } from "../lib/program.ts";
-import { plan, sessionPRs, sessionVolume, type Badge } from "../lib/progression.ts";
+import { coachNotes, coachShort, DAYS, dayKey, EX, phase, r1, sessionPlan, stepFor, targetRir, techText, warmupText, type Exercise, type PlanItem } from "../lib/program.ts";
+import { plan, sessionPRs, sessionVolume, type Badge, type Plan } from "../lib/progression.ts";
 import type { Session } from "../lib/types.ts";
 import { useTimer } from "../ui/timer.tsx";
 import { clean, Confetti, Modal, Rate, Rich } from "../ui/common.tsx";
@@ -12,7 +12,25 @@ import { Collapse, CountUp, haptic, roll } from "../ui/motion.tsx";
 import { motion } from "framer-motion";
 
 const BADGE: Record<Badge, [string, string]> = { up: ["up", "↑ weight up"], down: ["warn", "↓ lighter"], hold: ["", "same weight"], deload: ["warn", "deload"], cap: ["warn", "capped"], new: ["", "first time"], flag: ["bad", "easier"] };
-const doneCount = (s: Session | undefined, id: string) => (s?.sets[id] || []).filter(x => x.done).length;
+/** The one line that matters per exercise: what to lift today. Details live behind "Why?". */
+function headline(pg: Plan, ex: Exercise, n: number): string {
+  const [lo, hi] = ex.r, w0 = pg.ws[0], r0 = pg.reps[0];
+  if (pg.badge === "new" || w0 === "") return pg.caution ? "Start at about half your pre-surgery weight" : `Find a weight for ${lo}–${hi} reps`;
+  const back = ex.bo && n > 1 && pg.ws[1] !== "" ? ` <span class="muted">· then ${pg.ws[1]} × ${pg.reps[1] || lo}</span>` : "";
+  return `<b>${w0} kg × ${r0 || lo}</b>${back}`;
+}
+
+function Coach({ short, notes }: { short: string | null; notes: string[] }) {
+  const [more, setMore] = useState(false);
+  if (!short && !notes.length) return null;
+  return <div className="coach">
+    <div className="row" style={{ flexWrap: "nowrap" }}><b>{short ?? "Today"}</b>
+      {notes.length > 0 && <button className="link" style={{ color: "inherit", opacity: .8 }} aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Less" : "More"}</button>}</div>
+    <Collapse open={more}>{notes.map((n, i) => <Rich key={i} html={n} className="small" />)}</Collapse>
+  </div>;
+}
+
+const doneCount =(s: Session | undefined, id: string) => (s?.sets[id] || []).filter(x => x.done).length;
 
 export default function Workout({ nav }: { nav: Nav }) {
   const st = useStore();
@@ -70,14 +88,14 @@ export default function Workout({ nav }: { nav: Nav }) {
       <h1>{day.name}{day.optional && <> <span className="chip">optional</span></>}</h1>
       <div className="muted">{day.focus}</div>
       <div className="chips">
-        <span className="chip">{active.length} exercises</span><span className="chip">~{mins} min</span>
-        <span className="chip">{rpes.length === 1 && rpes[0] >= 10 ? "Every set to failure" : "RPE " + rpes.join("–")}</span>
+        <span className="chip">~{mins} min</span>
+        <span className="chip">{rpes.length === 1 && rpes[0] >= 10 ? "To failure" : "RPE " + rpes.join("–")}</span>
         {s?.light && <span className="chip warn">Light day</span>}
         {profile.mt && parse(date).getDay() === 2 && <span className="chip warn">Muay Thai tonight</span>}
       </div>
     </header>
-    {showCheckin && <CheckinPrompt onDone={(c, light) => mut(x => { x.checkin = c; x.light = light; x.startedAt = x.startedAt ?? Date.now(); }, 100)} />}
-    {coachNotes(profile, date, dk).length > 0 && <div className="coach">{coachNotes(profile, date, dk).map((n, i) => <Rich key={i} html={n} />)}</div>}
+    {showCheckin && <CheckinPrompt onDone={(c, light) => { haptic("tap"); mut(x => { x.checkin = c; x.light = light; x.startedAt = x.startedAt ?? Date.now(); }, 100); }} />}
+    <Coach short={coachShort(profile, date)} notes={coachNotes(profile, date, dk)} />
     <section className="card" style={{ gap: 6 }}>
       <div className="row small"><b>{done} of {total} sets</b><span className="muted">{total ? Math.round((done / total) * 100) : 0}%</span></div>
       <div className="bar"><i style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
@@ -89,8 +107,8 @@ export default function Workout({ nav }: { nav: Nav }) {
         onComplete={() => { const nx = pl.slice(i + 1).find(q => !q.skipped && doneCount(s, q.id) < q.sets) ?? pl.find(q => !q.skipped && q.base !== p.base && doneCount(s, q.id) < q.sets); setOpen(o => ({ ...o, [p.base]: false, ...(nx ? { [nx.base]: true } : {}) })); }} />)}
     </ol>
     {s?.finishedAt
-      ? <div className="row start"><button className="btn" onClick={() => setSummary(true)}>View summary</button><button className="btn ghost" onClick={() => mut(x => { delete x.finishedAt; }, 100)}>Reopen workout</button></div>
-      : done > 0 && <button className="btn block" onClick={() => { mut(x => { x.finishedAt = Date.now(); const ts = Object.values(x.sets).flat().map(y => y.t || 0).filter(Boolean); x.startedAt = x.startedAt ?? (ts.length ? Math.min(...ts) : Date.now()); }, 50); setSummary(true); }}>Finish workout</button>}
+      ? <div className="row start"><button className="btn" onClick={() => setSummary(true)}>View summary</button><button className="btn ghost" onClick={() => mut(x => { delete x.finishedAt; }, 100)}>Reopen</button></div>
+      : done > 0 && <button className="btn block" onClick={() => { haptic("success"); mut(x => { x.finishedAt = Date.now(); const ts = Object.values(x.sets).flat().map(y => y.t || 0).filter(Boolean); x.startedAt = x.startedAt ?? (ts.length ? Math.min(...ts) : Date.now()); }, 50); setSummary(true); }}>Finish workout</button>}
     {summary && s && <Summary s={s} pl={active} onClose={() => setSummary(false)} />}
   </>;
 }
@@ -104,7 +122,7 @@ function WeekStrip({ date, setDate }: { date: string; setDate: (d: string) => vo
       const d = addDays(m, i), k = dayKey(profile, d), x = sessions[`s-${d}-${k}`];
       const did = x && Object.values(x.sets || {}).some(a => a.some(y => y.done));
       const train = !!DAYS[k] && d >= profile.clearance;
-      return <button key={d} onClick={() => setDate(d)} aria-current={d === date ? "date" : undefined}
+      return <button key={d} onClick={() => { if (d !== date) haptic("tick"); setDate(d); }} aria-current={d === date ? "date" : undefined}
         style={{ flex: 1, border: 0, borderRadius: 12, padding: "6px 0", background: d === date ? "var(--accent)" : "var(--surface)", color: d === date ? "var(--on-accent)" : "var(--ink)", outline: d === today && d !== date ? "2px solid var(--accent)" : "none", minWidth: 0 }}>
         <span style={{ display: "block", fontSize: ".68rem", fontWeight: 700, opacity: .8 }}>{WD[i]}</span>
         <span style={{ display: "block", fontWeight: 800 }}>{parse(d).getDate()}</span>
@@ -121,11 +139,11 @@ function CheckinPrompt({ onDone }: { onDone: (c: { sleep: number; soreness: numb
   const low = ready && (sleep! <= 2 || energy! <= 2 || sore! >= 4 || sleep! + energy! - sore! <= 2);
   return <section className="card">
     <div className="row"><h2>How do you feel?</h2><button className="link mut" onClick={() => onDone({ sleep: 0, soreness: 0, energy: 0 }, false)}>Skip</button></div>
-    <span className="small"><b>Sleep</b> <span className="muted">1 bad · 5 great</span></span><Rate value={sleep} onChange={setSleep} label="Sleep" />
-    <span className="small"><b>Soreness</b> <span className="muted">1 none · 5 very sore</span></span><Rate value={sore} onChange={setSore} label="Soreness" />
-    <span className="small"><b>Energy</b> <span className="muted">1 drained · 5 fired up</span></span><Rate value={energy} onChange={setEnergy} label="Energy" />
+    <span className="small"><b>Sleep</b></span><Rate value={sleep} onChange={setSleep} label="Sleep, 1 bad to 5 great" />
+    <span className="small"><b>Soreness</b></span><Rate value={sore} onChange={setSore} label="Soreness, 1 none to 5 very sore" />
+    <span className="small"><b>Energy</b></span><Rate value={energy} onChange={setEnergy} label="Energy, 1 drained to 5 fired up" />
     {ready && (low
-      ? <><div className="prog cap">Rough day. Suggestion: skip the back-off sets today. Top sets only, still to failure, so you keep the stimulus with less fatigue.</div>
+      ? <><div className="prog cap">Rough day. Top sets only today, no back-off sets.</div>
         <div className="row start"><button className="btn sm" onClick={() => onDone({ sleep: sleep!, soreness: sore!, energy: energy! }, true)}>Go light</button><button className="btn ghost sm" onClick={() => onDone({ sleep: sleep!, soreness: sore!, energy: energy! }, false)}>Train normally</button></div></>
       : <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={() => onDone({ sleep: sleep!, soreness: sore!, energy: energy! }, false)}>Good to go</button>)}
   </section>;
@@ -148,15 +166,17 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
   const shownW = (k: number) => (logged[k]?.w ?? "") !== "" ? logged[k].w : planW(k);
   const ensure = (x: Session, k: number) => { const a = x.sets[p.id] || (x.sets[p.id] = []); while (a.length <= k) a.push({ w: "", r: "", rpe: "", done: false }); return a; };
   const setField = (k: number, f: "w" | "r" | "rpe", v: string, delay = 700) => mut(x => { ensure(x, k)[k][f] = v; }, delay);
-  const bumpW = (k: number, d: 1 | -1) => { const cur = parseFloat(shownW(k)) || 0; setField(k, "w", String(r1(cur + d * step)), 400); roll(`w-${p.base}-${k}`, d); haptic(8); };
-  const bumpR = (k: number, d: 1 | -1) => { const cur = parseInt(logged[k]?.r || pg.reps[k] || String(ex.r[0]), 10) || 0; setField(k, "r", String(Math.max(0, cur + d)), 400); roll(`r-${p.base}-${k}`, d); haptic(8); };
+  const bumpW = (k: number, d: 1 | -1) => { const cur = parseFloat(shownW(k)) || 0; setField(k, "w", String(r1(cur + d * step)), 400); roll(`w-${p.base}-${k}`, d); haptic("tick"); };
+  const bumpR = (k: number, d: 1 | -1) => { const cur = parseInt(logged[k]?.r || pg.reps[k] || String(ex.r[0]), 10) || 0; setField(k, "r", String(Math.max(0, cur + d)), 400); roll(`r-${p.base}-${k}`, d); haptic("tick"); };
+  const [why, setWhy] = useState(false);
+  const head = headline(pg, ex, p.sets);
   const tick = (k: number) => {
     const L = logged[k];
-    if (L?.done) { mut(x => { ensure(x, k)[k].done = false; }, 200); return; }
+    if (L?.done) { haptic("tap"); mut(x => { ensure(x, k)[k].done = false; }, 200); return; }
     const w = clean(shownW(k)), r = clean(L?.r || pg.reps[k] || String(ex.r[1]));
     if (w === "") { document.getElementById(`w-${p.base}-${k}`)?.focus(); return; }
     mut(x => { const a = ensure(x, k); a[k] = { ...a[k], w, r, done: true, t: Date.now() }; x.startedAt = x.startedAt ?? Date.now(); }, 200);
-    haptic(18);
+    haptic("success");
     timer.start(ex.rest, ex.n);
     if (dn + 1 >= p.sets) onComplete();
   };
@@ -167,21 +187,31 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
   return <li className="exc">
     <button className="exh" aria-expanded={open} onClick={() => setOpen(!open)}>
       <span><b>{ex.n}</b>{complete && <span className="donepill">done</span>}
-        <span className="exmeta">{ex.m}{pg.ws[0] !== "" ? ` · ${pg.ws[0]} kg` : ""} · rest {Math.round((ex.rest / 60) * 10) / 10} min</span></span>
-      <span className="tr"><small>{p.sets} × {ex.r[0]}–{ex.r[1]} · {pg.tRpe >= 10 ? "failure" : "RPE " + pg.tRpe}</small>{b && <span className={"pill " + b[0]}>{b[1]}</span>}</span>
+        <span className="exmeta">{p.sets} × {ex.r[0]}–{ex.r[1]}{pg.tRpe >= 10 ? "" : ` · RPE ${pg.tRpe}`}</span></span>
+      <span className="tr">{b && <span className={"pill " + b[0]}>{b[1]}</span>}</span>
     </button>
     <Collapse open={open}>
-      <Rich className={"prog" + (pg.caution ? " cap" : "")} html={pg.text} />
-      {tech && <div className="prog cap"><b>Last set:</b> {tech}</div>}
-      {warm && <span className="exmeta"><b>Warm-up:</b> {warm}. Not logged; easy reps only.</span>}
-      {profile.machine[p.id] && <div className="machine"><b>Machine:</b> {profile.machine[p.id]}</div>}
-      {ex.note && <span className="exmeta">{ex.note}</span>}
+      <div className={"target" + (pg.caution ? " cap" : "")}>
+        <Rich html={head} />
+        <button className="link mut" aria-expanded={why} onClick={() => setWhy(!why)}>{why ? "Hide" : "Why?"}</button>
+      </div>
+      <Collapse open={why}>
+        <Rich className="small muted" html={pg.text} />
+        {tech && <p className="small muted"><b>Last set:</b> {tech}</p>}
+        {ex.note && <p className="small muted">{ex.note}</p>}
+        <p className="xs muted">Rest {Math.round((ex.rest / 60) * 10) / 10} min · warm-ups aren't logged</p>
+      </Collapse>
+      {(tech || warm || profile.machine[p.id]) && <div className="tools xs muted">
+        {tech && <span className="pill warn">Last set: {ex.tech === "drop" ? "drop set" : "partials"}</span>}
+        {warm && <span>Warm-up {warm}</span>}
+        {profile.machine[p.id] && <span>· {profile.machine[p.id]}</span>}
+      </div>}
       <div>
         <div className="collabel"><span>kg</span><span>reps</span><span>RPE</span><span /></div>
         {Array.from({ length: n }, (_, k) => {
           const L = logged[k], hasW = (L?.w ?? "") !== "", last = pg.last[k];
           return <div key={k} className={"setrow" + (L?.done ? " done" : "")}>
-            <div className="meta"><span>Set {k + 1}{ex.bo && n > 1 ? (k === 0 ? " · top" : " · back-off") : ""}</span><span>{last ? `last ${last.w}×${last.r}` : ""}{pg.reps[k] ? ` · target ${pg.reps[k]}` : ""}</span></div>
+            <div className="meta"><span>{ex.bo && n > 1 ? (k === 0 ? "Top set" : "Back-off") : `Set ${k + 1}`}</span><span>{last ? `last ${last.w}×${last.r}` : ""}</span></div>
             <div className="ctl">
               <div className="stepper"><button aria-label={`Set ${k + 1} weight down`} onClick={() => bumpW(k, -1)}>−</button>
                 <input id={`w-${p.base}-${k}`} className={hasW ? "" : "plan"} inputMode="decimal" value={shownW(k)} placeholder="kg" aria-label={`Set ${k + 1} weight, kg`} onChange={e => setField(k, "w", clean(e.target.value))} />
@@ -195,29 +225,28 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
           </div>;
         })}
       </div>
-      {notesOpen && <textarea className="txt" rows={2} placeholder="Notes: how it felt, grip, anything for next time" defaultValue={s?.notes?.[p.id] ?? ""} onChange={e => { const v = e.target.value; mut(x => { x.notes = { ...x.notes, [p.id]: v }; }, 900); }} />}
+      {notesOpen && <textarea className="txt" rows={2} placeholder="How it felt, grip, seat…" defaultValue={s?.notes?.[p.id] ?? ""} onChange={e => { const v = e.target.value; mut(x => { x.notes = { ...x.notes, [p.id]: v }; }, 900); }} />}
       <div className="tools">
-        <button className="link" onClick={() => mut(x => { ensure(x, Math.max(p.sets, logged.length)); }, 100)}>+ Add set</button>
-        {!notesOpen && <button className="link mut" onClick={() => setNotesOpen(true)}>Add note</button>}
-        <button className="link mut flagbtn" aria-pressed={!!s?.flags?.[p.id]} onClick={() => mut(x => { x.flags = { ...x.flags, [p.id]: !x.flags?.[p.id] }; }, 100)}>{s?.flags?.[p.id] ? "⚑ Felt something (flagged)" : "Felt something?"}</button>
-        <button className="link mut" onClick={() => setSettings(!settings)}>Settings</button>
+        <button className="link" onClick={() => { haptic("tap"); mut(x => { ensure(x, Math.max(p.sets, logged.length)); }, 100); }}>+ Set</button>
+        {!notesOpen && <button className="link mut" onClick={() => setNotesOpen(true)}>Note</button>}
+        <button className="link mut flagbtn" aria-pressed={!!s?.flags?.[p.id]} onClick={() => { if (!s?.flags?.[p.id]) haptic("warning"); mut(x => { x.flags = { ...x.flags, [p.id]: !x.flags?.[p.id] }; }, 100); }}>{s?.flags?.[p.id] ? "⚑ Pain flagged" : "Flag pain"}</button>
+        <button className="link mut" aria-expanded={settings} onClick={() => setSettings(!settings)}>More</button>
       </div>
-      {s?.flags?.[p.id] && <p className="small" style={{ color: "var(--warn)" }}>Flagged. Next time this exercise starts one step lighter. Stop if pain or pulling continues{ex.chest ? ", and check in with your surgeon if it's around the scars" : ""}.</p>}
+      {s?.flags?.[p.id] && <p className="small" style={{ color: "var(--warn)" }}>Next time one step lighter.{ex.chest ? " Pain near the scars? Check with your surgeon." : ""}</p>}
       <Collapse open={settings}><div className="card flat">
         <div className="grid2">
           <label className="field">Weight step, kg<input inputMode="decimal" value={stepIn} placeholder={String(ex.inc)} onChange={e => setStepIn(e.target.value)} /></label>
           <label className="field">Machine settings<input value={machIn} placeholder="Seat 4, pad 2" onChange={e => setMachIn(e.target.value)} /></label>
         </div>
         <div className="row start">
-          <button className="btn sm" onClick={() => { const v = parseFloat(clean(stepIn)); const steps = { ...profile.steps }; if (v > 0 && v <= 20) steps[p.id] = v; else delete steps[p.id]; const machine = { ...profile.machine }; if (machIn.trim()) machine[p.id] = machIn.trim(); else delete machine[p.id]; st.updateProfile({ steps, machine }); setSettings(false); }}>Save</button>
-          <span className="xs muted">The step is how much the weight changes on +/− and when you level up.</span>
+          <button className="btn sm" onClick={() => { haptic("tap"); const v = parseFloat(clean(stepIn)); const steps = { ...profile.steps }; if (v > 0 && v <= 20) steps[p.id] = v; else delete steps[p.id]; const machine = { ...profile.machine }; if (machIn.trim()) machine[p.id] = machIn.trim(); else delete machine[p.id]; st.updateProfile({ steps, machine }); setSettings(false); }}>Save</button>
         </div>
         <div className="tools">
-          <button className="link mut" disabled={i === 0} onClick={() => onMove(-1)}>Move up</button>
-          <button className="link mut" disabled={i === pl.length - 1} onClick={() => onMove(1)}>Move down</button>
-          <button className="link mut" onClick={() => mut(x => { x.skipped = { ...x.skipped, [p.base]: true }; }, 100)}>Skip today</button>
+          <button className="link mut" disabled={i === 0} onClick={() => { haptic("tick"); onMove(-1); }}>Move up</button>
+          <button className="link mut" disabled={i === pl.length - 1} onClick={() => { haptic("tick"); onMove(1); }}>Move down</button>
+          <button className="link mut" onClick={() => { haptic("tap"); mut(x => { x.skipped = { ...x.skipped, [p.base]: true }; }, 100); }}>Skip today</button>
           {p.swappedFrom ? <button className="link mut" onClick={() => mut(x => { delete x.swaps[p.base]; }, 100)}>Back to {EX[p.swappedFrom].n}</button>
-            : p.other && <button className="link mut" onClick={() => mut(x => { x.swaps = { ...x.swaps, [p.base]: p.other! }; }, 100)}>Swap today: {EX[p.other].n}</button>}
+            : p.other && <button className="link mut" onClick={() => { haptic("tap"); mut(x => { x.swaps = { ...x.swaps, [p.base]: p.other! }; }, 100); }}>Swap: {EX[p.other].n}</button>}
           <button className="link mut" onClick={() => { st.updateProfile({ unavailable: { ...profile.unavailable, [p.id]: true } }); if (p.swappedFrom) mut(x => { delete x.swaps[p.base]; }, 100); }}>Not in my gym</button>
         </div>
       </div></Collapse>

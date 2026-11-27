@@ -4,8 +4,31 @@ import { AnimatePresence, motion } from "framer-motion";
 export const EASE = [0.2, 0.8, 0.2, 1] as const;
 export const motionOK = () => !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/** A tiny vibration on devices that allow it (Android). iPhone browsers ignore it. */
-export function haptic(ms = 10) { try { if (motionOK()) navigator.vibrate?.(ms); } catch { /* not supported */ } }
+export type HapticKind = "tick" | "tap" | "success" | "warning";
+const PATTERNS: Record<HapticKind, number | number[]> = { tick: 8, tap: 14, success: [14, 70, 22], warning: [24, 60, 24, 60, 24] };
+let iosSwitch: HTMLLabelElement | null = null;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+/** iOS Safari has no vibration API, but toggling a native switch control (iOS 18+) plays a system tick. */
+function iosTick() {
+  if (!iosSwitch) {
+    const l = document.createElement("label"), i = document.createElement("input");
+    i.type = "checkbox"; i.setAttribute("switch", ""); i.tabIndex = -1;
+    l.setAttribute("aria-hidden", "true");
+    l.style.cssText = "position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden";
+    l.appendChild(i); document.body.appendChild(l); iosSwitch = l;
+  }
+  iosSwitch.click();
+}
+
+/** Short physical feedback for key moments. Call it from inside a tap handler. */
+export function haptic(kind: HapticKind = "tap") {
+  try {
+    if (!motionOK()) return;
+    if (navigator.vibrate) { navigator.vibrate(PATTERNS[kind]); return; }
+    if (isIOS()) { iosTick(); if (kind === "success" || kind === "warning") setTimeout(iosTick, 90); }
+  } catch { /* not supported */ }
+}
 
 /** Odometer-style roll on an input after +/−: the new value slides in from the direction of change. */
 export function roll(id: string, dir: 1 | -1) {

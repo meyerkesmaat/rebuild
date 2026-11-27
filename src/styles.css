@@ -240,3 +240,13 @@ select { border: 0; border-radius: 12px; background: var(--field); padding: 9px 
 .center .card { width: min(420px, 100%); gap: 14px; }
 .logo { width: 56px; height: 56px; border-radius: 16px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } .draw { stroke-dashoffset: 0; } }
+.target { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 1.02rem; font-variant-numeric: tabular-nums; }
+.target b { font-weight: 800; letter-spacing: -.01em; }
+.target.cap b { color: var(--warn); }
+.coach b { font-weight: 700; }
+.expand { border: 0; background: none; padding: 0; width: 100%; justify-content: space-between; color: var(--ink); font-weight: 700; font-size: 1rem; }
+.expand .t { display: inline; transform: none !important; font-size: inherit; }
+.todoi { padding: 11px 12px; }
+.grid2 > * { min-width: 0; }
+.field input, .field select { width: 100%; min-width: 0; }
+input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; min-height: 40px; }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { isLocalMode, useStore } from "./lib/store.tsx";
-import { EASE } from "./ui/motion.tsx";
+import { EASE, haptic } from "./ui/motion.tsx";
 import { Skeleton } from "./ui/common.tsx";
 import { todoItems } from "./lib/todo.ts";
 import { checkinDue } from "./lib/checkin.ts";
@@ -67,7 +67,7 @@ export default function App() {
     </main>
     <div className="tabs"><nav aria-label="Sections">
       {VIEWS.map(v => <a key={v} href={"#" + v} className={view === v ? "on" : ""} aria-current={view === v ? "page" : undefined}
-        onClick={() => { if (v === "workout") setDate(st.today); }}>
+        onClick={() => { if (view !== v) haptic("tick"); if (v === "workout") setDate(st.today); }}>
         {view === v && <motion.span layoutId="tabpill" className="tabpill" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
         {icons[v]}{names[v]}{v === "home" && open > 0 && <motion.span key={open} initial={{ scale: 0.6 }} animate={{ scale: 1 }} className="tbadge" aria-label={`${open} open to-dos`}>{open}</motion.span>}
       </a>)}

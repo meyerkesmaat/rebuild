@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { pad } from "../lib/dates.ts";
+import { haptic } from "./motion.tsx";
 
 const TimerCtx = createContext<{ start: (sec: number, label: string) => void } | null>(null);
 export const useTimer = () => useContext(TimerCtx)!;
@@ -47,8 +48,8 @@ export function TimerProvider({ children }: { children: ReactNode }) {
       </svg>
       <strong>{Math.floor(left / 60)}:{pad(left % 60)}</strong>
       <span className="lbl">{left > 0 ? "Rest · " + label : "Rest over. Next set!"}</span>
-      <button onClick={() => { setEnd(e => Math.max(e, Date.now()) + 30000); beeped.current = false; }}>+30s</button>
-      <button onClick={() => setShown(false)}>Done</button>
+      <button onClick={() => { haptic("tick"); setEnd(e => Math.max(e, Date.now()) + 30000); beeped.current = false; }}>+30s</button>
+      <button onClick={() => { haptic("tap"); setShown(false); }}>Done</button>
     </div>
   </TimerCtx.Provider>;
 }

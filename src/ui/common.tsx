@@ -1,23 +1,24 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { motion, useDragControls } from "framer-motion";
+import { Collapse, haptic } from "./motion.tsx";
 import { fmt, iso, parse } from "../lib/dates.ts";
 
 /** Renders app-authored text that contains <b> tags. Never pass user input here. */
 export const Rich = ({ html, className }: { html: string; className?: string }) => <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
 
 export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label: string }) {
-  return <button className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
+  return <button className="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => { haptic("tap"); onChange(!on); }} />;
 }
 
 export function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label: string }) {
   return <span className="seg" role="group" aria-label={label}>
-    {options.map(([k, l]) => <button key={k} aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}
+    {options.map(([k, l]) => <button key={k} aria-pressed={value === k} onClick={() => { if (value !== k) haptic("tick"); onChange(k); }}>{l}</button>)}
   </span>;
 }
 
 export function Rate({ value, onChange, label }: { value?: number; onChange: (v: number) => void; label: string }) {
   return <div className="rate" role="group" aria-label={label}>
-    {[1, 2, 3, 4, 5].map(n => <button key={n} aria-pressed={value === n} onClick={() => onChange(n)}>{n}</button>)}
+    {[1, 2, 3, 4, 5].map(n => <button key={n} aria-pressed={value === n} onClick={() => { haptic("tick"); onChange(n); }}>{n}</button>)}
   </div>;
 }
 
@@ -31,7 +32,7 @@ export function Modal({ children, onClose, label }: { children: ReactNode; onClo
     initial={{ backgroundColor: "rgba(10,20,14,0)" }} animate={{ backgroundColor: closing ? "rgba(10,20,14,0)" : "rgba(10,20,14,0.45)" }} transition={{ duration: 0.22 }}>
     <motion.div className="sheet" initial={{ y: "100%" }} animate={{ y: closing ? "110%" : 0 }} transition={closing ? { duration: 0.22, ease: [0.4, 0, 1, 1] } : { type: "spring", stiffness: 420, damping: 40 }}
       drag="y" dragControls={drag} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
-      onDragEnd={(_, i) => { if (i.offset.y > 110 || i.velocity.y > 600) close(); }}
+      onDragEnd={(_, i) => { if (i.offset.y > 110 || i.velocity.y > 600) { haptic("tap"); close(); } }}
       onAnimationComplete={() => { if (closing) onClose(); }}>
       <div className="grabzone" onPointerDown={e => drag.start(e)} aria-hidden="true"><div className="grab" /></div>
       {children}
@@ -108,3 +109,12 @@ export function Sparkline({ pts, label }: { pts: number[]; label: string }) {
 }
 
 export const clean = (v: string) => String(v || "").replace(",", ".").replace(/[^0-9.\-]/g, "");
+
+/** A card that shows only its title until tapped, for reference info most people won't need every day. */
+export function Expand({ title, children }: { title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <section className="card">
+    <button className="disclose expand" aria-expanded={open} onClick={() => setOpen(!open)}><span className="t">{title}</span><span aria-hidden="true">›</span></button>
+    <Collapse open={open}>{children}</Collapse>
+  </section>;
+}

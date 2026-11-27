@@ -163,6 +163,15 @@ export function coachNotes(p: Profile, date: string, dk: string): string[] {
   return out;
 }
 
+/** One-line summary of the week, shown above the details in the coach card. */
+export function coachShort(p: Profile, date: string): string | null {
+  const ph = phase(p, date);
+  if (ph.key === "re") return `Re-entry week ${ph.wk} · stop ${[4, 3, 2][ph.wk - 1]} reps short`;
+  if (ph.key !== "build") return null;
+  if (ph.deload) return "Deload · one easy set each";
+  return ph.wk === 1 ? "Week 1 · stop 1 rep short" : ph.wk === 2 ? "Week 2 · every set to failure" : `Week ${ph.wk} · failure + last-set technique`;
+}
+
 export const r1 = (x: number) => Math.round(x * 10) / 10;
 
 export function warmupText(ex: Exercise, firstForMuscle: boolean, topW: number, step: number): string | null {

@@ -56,7 +56,7 @@ export default function Home({ nav }: { nav: Nav }) {
       <div className="row"><span className="eyebrow">Today</span>{day && tot > 0 && <span className="pill">{dn}/{tot} sets</span>}</div>
       {ph.key === "recovery" ? <>
         <h2>Recovery day</h2>
-        <p className="small muted">Walk 30–45 minutes, hit your protein, and hold your weight around {profile.holdKg} kg. Training starts {fmt(profile.clearance, { weekday: "long", day: "numeric", month: "short" })}.</p>
+        <p className="small muted">Walk, protein, hold ~{profile.holdKg} kg. Training starts {fmt(profile.clearance)}.</p>
       </> : day ? <>
         <h2>{day.name}{day.optional ? " (optional)" : ""}</h2>
         <p className="small muted">{day.focus}</p>
@@ -64,7 +64,7 @@ export default function Home({ nav }: { nav: Nav }) {
         <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => nav.go("workout", today)}>{s?.finishedAt ? "View workout" : dn ? "Continue workout" : "Start workout"}</button>
       </> : <>
         <h2>{dk === "mt" ? "Muay Thai" : dk === "moved" ? "Workout moved" : dk === "skipped" ? "Skipped" : "Rest day"}</h2>
-        <p className="small muted">{dk === "mt" ? "No lifting today." : "Recover: protein, a walk, 8 hours of sleep."}</p>
+        <p className="small muted">{dk === "mt" ? "No lifting today." : "Recover and refuel."}</p>
       </>}
     </section>
 
@@ -83,12 +83,11 @@ export default function Home({ nav }: { nav: Nav }) {
         <span className="eyebrow">Calories left</span>
         <b style={{ fontSize: "1.3rem" }}>{kTarget ? Math.max(0, kTarget - kToday).toLocaleString("en-GB") : "–"}</b>
         <span className="small muted">{kTarget ? `of ${kTarget.toLocaleString("en-GB")} kcal` : "Set calories in Body"}</span>
-        <span className="small muted">Protein: {body[today]?.p ? body[today]!.p + " g" : body[today]?.pOk ? "hit ✓" : "not logged"}</span>
       </section>
     </div>
 
     <section className="card">
-      <div className="row"><span className="eyebrow">This week</span><span className="small muted">{streak(body, today)}-day weigh-in streak</span></div>
+      <div className="row"><span className="eyebrow">This week</span></div>
       <div className="row"><b>{wDone} of {wPlan} workouts</b><button className="link" onClick={() => nav.go("progress")}>Progress →</button></div>
       <div className="bar"><i style={{ width: `${wPlan ? (wDone / wPlan) * 100 : 0}%` }} /></div>
     </section>
