@@ -8,12 +8,13 @@ import { buildStart, DAYS, EX, phase, SCHEDULE } from "../lib/program.ts";
 import { backupJson, bodyCsv, download, setsCsv } from "../lib/export.ts";
 import type { Theme } from "../lib/types.ts";
 import { clean, Expand, Seg, Switch } from "../ui/common.tsx";
+import { haptic, hapticsOn, hapticsSupported, setHapticsOn } from "../ui/motion.tsx";
 
 export default function Program() {
   const st = useStore();
   const { profile, today } = st;
   const c = profile.clearance, m = monday(c), cur = phase(profile, today);
-  const [hold, setHold] = useState(String(profile.holdKg || "")), [msg, setMsg] = useState("");
+  const [hold, setHold] = useState(String(profile.holdKg || "")), [msg, setMsg] = useState(""), [hapt, setHapt] = useState(hapticsOn());
   const d = (x: string) => fmt(x, { day: "numeric", month: "short" });
   const blocks = [
     { k: "recovery", t: "Recovery", d: "Until " + d(addDays(c, -1)), x: "No gym. Walk, maintenance calories." },
@@ -47,6 +48,11 @@ export default function Program() {
     <section className="card"><h2>Settings</h2>
       <div className="toggle"><b>Appearance</b><Seg<Theme> value={profile.theme} onChange={t => st.updateProfile({ theme: t })} label="Appearance" options={[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]]} /></div>
       <div className="toggle"><b>Muay Thai</b><Switch on={profile.mt} onChange={v => st.updateProfile({ mt: v })} label="Muay Thai is on" /></div>
+      {hapticsSupported() && <div className="toggle"><b>Haptics</b>
+        <span className="row" style={{ flexWrap: "nowrap", gap: 10 }}>
+          <button className="link mut" onClick={() => haptic("success")}>Test</button>
+          <Switch on={hapt} onChange={v => { setHapticsOn(v); setHapt(v); if (v) haptic("tap"); }} label="Haptics" />
+        </span></div>}
       <div className="grid2">
         <label className="field">Cleared to train from<input type="date" value={c} onChange={e => e.target.value && st.updateProfile({ clearance: e.target.value })} /></label>
         <label className="field">Surgery date<input type="date" value={profile.surgeryDate ?? ""} onChange={e => st.updateProfile({ surgeryDate: e.target.value || null })} /></label>

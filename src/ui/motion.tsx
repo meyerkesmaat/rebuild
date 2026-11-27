@@ -6,27 +6,29 @@ export const motionOK = () => !window.matchMedia?.("(prefers-reduced-motion: red
 
 export type HapticKind = "tick" | "tap" | "success" | "warning";
 const PATTERNS: Record<HapticKind, number | number[]> = { tick: 8, tap: 14, success: [14, 70, 22], warning: [24, 60, 24, 60, 24] };
-let iosSwitch: HTMLLabelElement | null = null;
-const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const HAPTICS_KEY = "rebuild-haptics";
+export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+export const hapticsSupported = () => typeof navigator.vibrate === "function" || isIOS();
+export function hapticsOn() { try { return localStorage.getItem(HAPTICS_KEY) !== "off"; } catch { return true; } }
+export function setHapticsOn(on: boolean) { try { localStorage.setItem(HAPTICS_KEY, on ? "on" : "off"); } catch { /* private mode */ } }
 
-/** iOS Safari has no vibration API, but toggling a native switch control (iOS 18+) plays a system tick. */
+/** iOS Safari has no vibration API, but toggling a native switch control (iOS 18+) plays a system tick.
+ *  A fresh, hidden switch is created, clicked and removed inside the same tap. */
 function iosTick() {
-  if (!iosSwitch) {
-    const l = document.createElement("label"), i = document.createElement("input");
-    i.type = "checkbox"; i.setAttribute("switch", ""); i.tabIndex = -1;
-    l.setAttribute("aria-hidden", "true");
-    l.style.cssText = "position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden";
-    l.appendChild(i); document.body.appendChild(l); iosSwitch = l;
-  }
-  iosSwitch.click();
+  const label = document.createElement("label"), input = document.createElement("input");
+  input.type = "checkbox"; input.setAttribute("switch", "");
+  label.setAttribute("aria-hidden", "true"); label.style.display = "none";
+  label.appendChild(input); document.head.appendChild(label);
+  label.click();
+  document.head.removeChild(label);
 }
 
-/** Short physical feedback for key moments. Call it from inside a tap handler. */
+/** Short physical feedback for key moments. Call it from inside a tap handler: browsers only allow it there. */
 export function haptic(kind: HapticKind = "tap") {
   try {
-    if (!motionOK()) return;
-    if (navigator.vibrate) { navigator.vibrate(PATTERNS[kind]); return; }
-    if (isIOS()) { iosTick(); if (kind === "success" || kind === "warning") setTimeout(iosTick, 90); }
+    if (!hapticsOn()) return;
+    if (typeof navigator.vibrate === "function") { navigator.vibrate(PATTERNS[kind]); return; }
+    if (isIOS()) iosTick();
   } catch { /* not supported */ }
 }
 
