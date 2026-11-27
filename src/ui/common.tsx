@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { motion, useDragControls } from "framer-motion";
 import { fmt, iso, parse } from "../lib/dates.ts";
 
 /** Renders app-authored text that contains <b> tags. Never pass user input here. */
@@ -20,11 +21,31 @@ export function Rate({ value, onChange, label }: { value?: number; onChange: (v:
   </div>;
 }
 
+/** Bottom sheet: slides up, closes by tapping outside, Escape, or swiping down. */
 export function Modal({ children, onClose, label }: { children: ReactNode; onClose: () => void; label: string }) {
-  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [onClose]);
-  return <div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="sheet">{children}</div>
-  </div>;
+  const [closing, setClosing] = useState(false);
+  const drag = useDragControls();
+  const close = () => setClosing(true);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setClosing(true); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
+  return <motion.div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={e => { if (e.target === e.currentTarget) close(); }}
+    initial={{ backgroundColor: "rgba(10,20,14,0)" }} animate={{ backgroundColor: closing ? "rgba(10,20,14,0)" : "rgba(10,20,14,0.45)" }} transition={{ duration: 0.22 }}>
+    <motion.div className="sheet" initial={{ y: "100%" }} animate={{ y: closing ? "110%" : 0 }} transition={closing ? { duration: 0.22, ease: [0.4, 0, 1, 1] } : { type: "spring", stiffness: 420, damping: 40 }}
+      drag="y" dragControls={drag} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
+      onDragEnd={(_, i) => { if (i.offset.y > 110 || i.velocity.y > 600) close(); }}
+      onAnimationComplete={() => { if (closing) onClose(); }}>
+      <div className="grabzone" onPointerDown={e => drag.start(e)} aria-hidden="true"><div className="grab" /></div>
+      {children}
+    </motion.div>
+  </motion.div>;
+}
+
+/** Placeholder layout shown while your data loads. */
+export function Skeleton() {
+  return <main className="app" aria-busy="true" aria-label="Loading your training">
+    <div className="sk" style={{ width: "40%", height: 14 }} /><div className="sk" style={{ width: "65%", height: 30 }} />
+    <div className="sk" style={{ height: 150, borderRadius: 20 }} /><div className="sk" style={{ height: 110, borderRadius: 20 }} />
+    <div className="grid2"><div className="sk" style={{ height: 120, borderRadius: 20 }} /><div className="sk" style={{ height: 120, borderRadius: 20 }} /></div>
+  </main>;
 }
 
 export function Confetti() {
@@ -62,12 +83,12 @@ export function LineChart({ series, label, band }: { series: Series[]; label: st
     {grid.map(v => <g key={v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke="var(--line)" strokeWidth={1} /><text x={L - 8} y={Y(v) + 6} textAnchor="end">{+v.toFixed(1)}</text></g>)}
     {band && <polygon points={bandPts} fill="var(--accent)" opacity={0.14} />}
     {series.map((s, si) => <g key={si}>
-      {s.dots && s.pts.map((p, i) => <circle key={i} cx={X(p[0])} cy={Y(p[1])} r={3} fill={p[2] ? "var(--warn)" : "var(--muted)"} opacity={p[2] ? 1 : 0.55} />)}
+      {s.dots && s.pts.map((p, i) => <circle key={i} className="fadein" style={{ animationDelay: `${(i / s.pts.length) * 0.6}s` }} cx={X(p[0])} cy={Y(p[1])} r={3} fill={p[2] ? "var(--warn)" : "var(--muted)"} opacity={p[2] ? 1 : 0.55} />)}
       {s.line && s.pts.length > 0 && <>
-        {single && <polygon points={`${X(s.pts[0][0])},${H - B} ${s.pts.map(p => `${X(p[0])},${Y(p[1])}`).join(" ")} ${X(s.pts[s.pts.length - 1][0])},${H - B}`} fill="var(--accent)" opacity={0.1} />}
-        <polyline points={s.pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ")} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-        {single && s.pts.length < 40 && s.pts.map((p, i) => <circle key={i} cx={X(p[0])} cy={Y(p[1])} r={2.5} fill="var(--accent)" />)}
-        <circle cx={X(s.pts[s.pts.length - 1][0])} cy={Y(s.pts[s.pts.length - 1][1])} r={5} fill="var(--surface)" stroke="var(--accent)" strokeWidth={2.5} />
+        {single && <polygon className="fadein" style={{ animationDelay: ".5s" }} points={`${X(s.pts[0][0])},${H - B} ${s.pts.map(p => `${X(p[0])},${Y(p[1])}`).join(" ")} ${X(s.pts[s.pts.length - 1][0])},${H - B}`} fill="var(--accent)" opacity={0.1} />}
+        <polyline className="draw" pathLength={1} points={s.pts.map(p => `${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(" ")} fill="none" stroke="var(--accent)" strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+        {single && s.pts.length < 40 && s.pts.map((p, i) => <circle key={i} className="fadein" style={{ animationDelay: `${(i / s.pts.length) * 0.8}s` }} cx={X(p[0])} cy={Y(p[1])} r={2.5} fill="var(--accent)" />)}
+        <circle className="popin" cx={X(s.pts[s.pts.length - 1][0])} cy={Y(s.pts[s.pts.length - 1][1])} r={5} fill="var(--surface)" stroke="var(--accent)" strokeWidth={2.5} />
       </>}
     </g>)}
     <text x={L} y={H - 8}>{fmt(ds[0], { day: "numeric", month: "short" })}</text>
@@ -81,8 +102,8 @@ export function Sparkline({ pts, label }: { pts: number[]; label: string }) {
   const xy = pts.map((v, i) => [(i / (pts.length - 1)) * (W - 6) + 3, H - 4 - ((v - min) / rng) * (H - 8)]);
   const last = xy[xy.length - 1];
   return <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
-    <polyline points={xy.map(p => p.join(",")).join(" ")} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-    <circle cx={last[0]} cy={last[1]} r={3.5} fill="var(--surface)" stroke="var(--accent)" strokeWidth={2} />
+    <polyline className="draw" pathLength={1} points={xy.map(p => p.join(",")).join(" ")} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+    <circle className="popin" cx={last[0]} cy={last[1]} r={3.5} fill="var(--surface)" stroke="var(--accent)" strokeWidth={2} />
   </svg>;
 }
 

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-import { useStore } from "./lib/store.tsx";
-import { isConfigured } from "./lib/firebase-config.ts";
+import { motion } from "framer-motion";
+import { isLocalMode, useStore } from "./lib/store.tsx";
+import { EASE } from "./ui/motion.tsx";
+import { Skeleton } from "./ui/common.tsx";
 import { todoItems } from "./lib/todo.ts";
 import { checkinDue } from "./lib/checkin.ts";
 import SignIn from "./screens/SignIn.tsx";
@@ -45,7 +47,7 @@ export default function App() {
 
   const go = useCallback((v: View, d?: string) => { if (d) setDate(d); setView(v); }, [setView]);
 
-  if (st.user === undefined || (st.user && !st.loaded)) return <div className="center"><p className="muted">Loading your training…</p></div>;
+  if (st.user === undefined || (st.user && !st.loaded)) return <Skeleton />;
   if (!st.user) return <SignIn />;
   if (!st.profile.setupDone) return <Setup />;
 
@@ -53,18 +55,21 @@ export default function App() {
   const open = todoItems(st.ctx, st.today, checkinDue(st.ctx, st.checkins)).length;
   return <>
     <main className="app">
-      {view === "home" && <Home nav={nav} />}
-      {view === "workout" && <Workout nav={nav} />}
-      {view === "body" && <Body />}
-      {view === "progress" && <Progress />}
-      {view === "program" && <Program />}
+      <motion.div key={view} className="screen" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: EASE }}>
+        {view === "home" && <Home nav={nav} />}
+        {view === "workout" && <Workout nav={nav} />}
+        {view === "body" && <Body />}
+        {view === "progress" && <Progress />}
+        {view === "program" && <Program />}
+      </motion.div>
       {st.saveError && <p className="status error" role="status">{st.saveError}</p>}
-      {!isConfigured() && <p className="status">Local mode: your data is saved on this device only, until Firebase is connected.</p>}
+      {isLocalMode() && <p className="status">Local mode: your data is saved on this device only, until Firebase is connected.</p>}
     </main>
     <div className="tabs"><nav aria-label="Sections">
       {VIEWS.map(v => <a key={v} href={"#" + v} className={view === v ? "on" : ""} aria-current={view === v ? "page" : undefined}
         onClick={() => { if (v === "workout") setDate(st.today); }}>
-        {icons[v]}{names[v]}{v === "home" && open > 0 && <span className="tbadge" aria-label={`${open} open to-dos`}>{open}</span>}
+        {view === v && <motion.span layoutId="tabpill" className="tabpill" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+        {icons[v]}{names[v]}{v === "home" && open > 0 && <motion.span key={open} initial={{ scale: 0.6 }} animate={{ scale: 1 }} className="tbadge" aria-label={`${open} open to-dos`}>{open}</motion.span>}
       </a>)}
     </nav></div>
   </>;

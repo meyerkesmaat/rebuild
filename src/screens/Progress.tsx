@@ -76,10 +76,11 @@ const FragmentRow = ({ k, v }: { k: string; v: [number, number] }) => <>
 function Heatmap({ vol }: { vol: Partial<Record<Muscle, [number, number]>> }) {
   const lvl = (m: Muscle) => { const n = vol[m]?.[0] ?? 0; return n === 0 ? 0 : n <= 3 ? 1 : n <= 6 ? 2 : n <= 9 ? 3 : 4; };
   const f = (m: Muscle) => `var(--heat-${lvl(m)})`, base = "var(--field)";
-  const pair = (x: number, y: number, w: number, h: number, fill: string, rx = 4) => <><rect x={x} y={y} width={w} height={h} rx={rx} fill={fill} /><rect x={100 - x - w} y={y} width={w} height={h} rx={rx} fill={fill} /></>;
+  let n = 0; const dl = () => ({ animationDelay: `${(n++ % 12) * 0.05}s` });
+  const pair = (x: number, y: number, w: number, h: number, fill: string, rx = 4) => { const s = dl(); return <><rect className="mus" style={s} x={x} y={y} width={w} height={h} rx={rx} fill={fill} /><rect className="mus" style={s} x={100 - x - w} y={y} width={w} height={h} rx={rx} fill={fill} /></>; };
   const common = (front: boolean) => <>
     <circle cx={50} cy={14} r={10} fill={base} /><rect x={45} y={23} width={10} height={8} fill={base} />
-    <circle cx={28} cy={42} r={8} fill={f("Shoulders")} /><circle cx={72} cy={42} r={8} fill={f("Shoulders")} />
+    <circle className="mus" style={dl()} cx={28} cy={42} r={8} fill={f("Shoulders")} /><circle className="mus" style={dl()} cx={72} cy={42} r={8} fill={f("Shoulders")} />
     {pair(14, 74, 9, 24, f("Forearms"))}
     {front ? <>
       {pair(31, 36, 18, 17, f("Chest"), 6)}
@@ -88,10 +89,10 @@ function Heatmap({ vol }: { vol: Partial<Record<Muscle, [number, number]>> }) {
       {pair(34, 90, 14, 42, f("Quads"), 6)}
       {pair(36, 136, 10, 36, base, 5)}
     </> : <>
-      <rect x={31} y={36} width={38} height={36} rx={7} fill={f("Back")} />
+      <rect className="mus" style={dl()} x={31} y={36} width={38} height={36} rx={7} fill={f("Back")} />
       <rect x={38} y={73} width={24} height={13} rx={4} fill={base} />
       {pair(17, 50, 9, 22, f("Triceps"))}
-      <rect x={34} y={88} width={32} height={16} rx={7} fill={f("Glutes")} />
+      <rect className="mus" style={dl()} x={34} y={88} width={32} height={16} rx={7} fill={f("Glutes")} />
       {pair(34, 106, 14, 28, f("Hamstrings"), 6)}
       {pair(35, 138, 12, 32, f("Calves"), 6)}
     </>}

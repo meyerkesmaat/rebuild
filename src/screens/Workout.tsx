@@ -8,6 +8,8 @@ import type { Session } from "../lib/types.ts";
 import { useTimer } from "../ui/timer.tsx";
 import { clean, Confetti, Modal, Rate, Rich } from "../ui/common.tsx";
 import { RescheduleCard } from "../ui/cards.tsx";
+import { Collapse, CountUp, haptic, roll } from "../ui/motion.tsx";
+import { motion } from "framer-motion";
 
 const BADGE: Record<Badge, [string, string]> = { up: ["up", "↑ weight up"], down: ["warn", "↓ lighter"], hold: ["", "same weight"], deload: ["warn", "deload"], cap: ["warn", "capped"], new: ["", "first time"], flag: ["bad", "easier"] };
 const doneCount = (s: Session | undefined, id: string) => (s?.sets[id] || []).filter(x => x.done).length;
@@ -146,14 +148,15 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
   const shownW = (k: number) => (logged[k]?.w ?? "") !== "" ? logged[k].w : planW(k);
   const ensure = (x: Session, k: number) => { const a = x.sets[p.id] || (x.sets[p.id] = []); while (a.length <= k) a.push({ w: "", r: "", rpe: "", done: false }); return a; };
   const setField = (k: number, f: "w" | "r" | "rpe", v: string, delay = 700) => mut(x => { ensure(x, k)[k][f] = v; }, delay);
-  const bumpW = (k: number, d: number) => { const cur = parseFloat(shownW(k)) || 0; setField(k, "w", String(r1(cur + d * step)), 400); };
-  const bumpR = (k: number, d: number) => { const cur = parseInt(logged[k]?.r || pg.reps[k] || String(ex.r[0]), 10) || 0; setField(k, "r", String(Math.max(0, cur + d)), 400); };
+  const bumpW = (k: number, d: 1 | -1) => { const cur = parseFloat(shownW(k)) || 0; setField(k, "w", String(r1(cur + d * step)), 400); roll(`w-${p.base}-${k}`, d); haptic(8); };
+  const bumpR = (k: number, d: 1 | -1) => { const cur = parseInt(logged[k]?.r || pg.reps[k] || String(ex.r[0]), 10) || 0; setField(k, "r", String(Math.max(0, cur + d)), 400); roll(`r-${p.base}-${k}`, d); haptic(8); };
   const tick = (k: number) => {
     const L = logged[k];
     if (L?.done) { mut(x => { ensure(x, k)[k].done = false; }, 200); return; }
     const w = clean(shownW(k)), r = clean(L?.r || pg.reps[k] || String(ex.r[1]));
     if (w === "") { document.getElementById(`w-${p.base}-${k}`)?.focus(); return; }
     mut(x => { const a = ensure(x, k); a[k] = { ...a[k], w, r, done: true, t: Date.now() }; x.startedAt = x.startedAt ?? Date.now(); }, 200);
+    haptic(18);
     timer.start(ex.rest, ex.n);
     if (dn + 1 >= p.sets) onComplete();
   };
@@ -167,7 +170,7 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
         <span className="exmeta">{ex.m}{pg.ws[0] !== "" ? ` · ${pg.ws[0]} kg` : ""} · rest {Math.round((ex.rest / 60) * 10) / 10} min</span></span>
       <span className="tr"><small>{p.sets} × {ex.r[0]}–{ex.r[1]} · {pg.tRpe >= 10 ? "failure" : "RPE " + pg.tRpe}</small>{b && <span className={"pill " + b[0]}>{b[1]}</span>}</span>
     </button>
-    {open && <>
+    <Collapse open={open}>
       <Rich className={"prog" + (pg.caution ? " cap" : "")} html={pg.text} />
       {tech && <div className="prog cap"><b>Last set:</b> {tech}</div>}
       {warm && <span className="exmeta"><b>Warm-up:</b> {warm}. Not logged; easy reps only.</span>}
@@ -184,7 +187,7 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
                 <input id={`w-${p.base}-${k}`} className={hasW ? "" : "plan"} inputMode="decimal" value={shownW(k)} placeholder="kg" aria-label={`Set ${k + 1} weight, kg`} onChange={e => setField(k, "w", clean(e.target.value))} />
                 <button aria-label={`Set ${k + 1} weight up`} onClick={() => bumpW(k, 1)}>+</button></div>
               <div className="stepper"><button aria-label={`Set ${k + 1} reps down`} onClick={() => bumpR(k, -1)}>−</button>
-                <input inputMode="numeric" value={L?.r ?? ""} placeholder={pg.reps[k] || pg.repsPh} aria-label={`Set ${k + 1} reps`} onChange={e => setField(k, "r", clean(e.target.value))} />
+                <input id={`r-${p.base}-${k}`} inputMode="numeric" value={L?.r ?? ""} placeholder={pg.reps[k] || pg.repsPh} aria-label={`Set ${k + 1} reps`} onChange={e => setField(k, "r", clean(e.target.value))} />
                 <button aria-label={`Set ${k + 1} reps up`} onClick={() => bumpR(k, 1)}>+</button></div>
               <input className="rpe" inputMode="decimal" value={L?.rpe ?? ""} placeholder={String(pg.tRpe)} aria-label={`Set ${k + 1} RPE`} onChange={e => setField(k, "rpe", clean(e.target.value))} />
               <button className="chk" aria-label={`Log set ${k + 1}`} aria-pressed={!!L?.done} onClick={() => tick(k)}>✓</button>
@@ -200,7 +203,7 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
         <button className="link mut" onClick={() => setSettings(!settings)}>Settings</button>
       </div>
       {s?.flags?.[p.id] && <p className="small" style={{ color: "var(--warn)" }}>Flagged. Next time this exercise starts one step lighter. Stop if pain or pulling continues{ex.chest ? ", and check in with your surgeon if it's around the scars" : ""}.</p>}
-      {settings && <div className="card flat">
+      <Collapse open={settings}><div className="card flat">
         <div className="grid2">
           <label className="field">Weight step, kg<input inputMode="decimal" value={stepIn} placeholder={String(ex.inc)} onChange={e => setStepIn(e.target.value)} /></label>
           <label className="field">Machine settings<input value={machIn} placeholder="Seat 4, pad 2" onChange={e => setMachIn(e.target.value)} /></label>
@@ -217,8 +220,8 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
             : p.other && <button className="link mut" onClick={() => mut(x => { x.swaps = { ...x.swaps, [p.base]: p.other! }; }, 100)}>Swap today: {EX[p.other].n}</button>}
           <button className="link mut" onClick={() => { st.updateProfile({ unavailable: { ...profile.unavailable, [p.id]: true } }); if (p.swappedFrom) mut(x => { delete x.swaps[p.base]; }, 100); }}>Not in my gym</button>
         </div>
-      </div>}
-    </>}
+      </div></Collapse>
+    </Collapse>
   </li>;
 }
 
@@ -233,12 +236,12 @@ function Summary({ s, pl, onClose }: { s: Session; pl: PlanItem[]; onClose: () =
     {prs.length > 0 && <Confetti />}
     <div className="head"><span className="eyebrow">{DAYS[s.day]?.name} · {fmt(s.date)}</span><h1>{prs.length ? "New records!" : "Workout done"}</h1></div>
     <div className="stats">
-      <div className="stat"><b>{mins ?? "–"}</b><span>minutes</span></div>
-      <div className="stat"><b>{setsDone}/{setsPlan}</b><span>sets</span></div>
-      <div className="stat"><b>{Math.round(vol).toLocaleString("en-GB")}</b><span>kg volume</span></div>
+      <div className="stat"><b>{mins != null ? <CountUp value={mins} /> : "–"}</b><span>minutes</span></div>
+      <div className="stat"><b><CountUp value={setsDone} duration={500} />/{setsPlan}</b><span>sets</span></div>
+      <div className="stat"><b><CountUp value={vol} duration={900} /></b><span>kg volume</span></div>
     </div>
     {prev && <p className="small">Compared with {fmt(prev.date)}: volume <b>{vol >= pvol ? "+" : ""}{pvol ? Math.round(((vol - pvol) / pvol) * 100) : 0}%</b>.</p>}
-    {prs.map(r => <div className="pr" key={r.id}><span className="pill ok">PR</span><span><b>{EX[r.id]?.n}</b><br /><span className="small">{r.kind === "weight" ? `Heaviest ever: ${r.value} kg (${r.set})` : `Best estimated 1RM: ${r.value} kg (${r.set})`}</span></span></div>)}
+    {prs.map((r, i) => <motion.div className="pr" key={r.id} initial={{ opacity: 0, y: 12, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.5 + i * 0.15, duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}><span className="pill ok">PR</span><span><b>{EX[r.id]?.n}</b><br /><span className="small">{r.kind === "weight" ? `Heaviest ever: ${r.value} kg (${r.set})` : `Best estimated 1RM: ${r.value} kg (${r.set})`}</span></span></motion.div>)}
     {!prs.length && <p className="small muted">No records this time. Consistency is what builds muscle; the records follow.</p>}
     <button className="btn block" onClick={onClose}>Close</button>
   </Modal>;

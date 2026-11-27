@@ -5,7 +5,7 @@ const TimerCtx = createContext<{ start: (sec: number, label: string) => void } |
 export const useTimer = () => useContext(TimerCtx)!;
 
 export function TimerProvider({ children }: { children: ReactNode }) {
-  const [end, setEnd] = useState(0), [label, setLabel] = useState(""), [now, setNow] = useState(Date.now()), [shown, setShown] = useState(false);
+  const [end, setEnd] = useState(0), [total, setTotal] = useState(1), [label, setLabel] = useState(""), [now, setNow] = useState(Date.now()), [shown, setShown] = useState(false);
   const actx = useRef<AudioContext | null>(null), wake = useRef<WakeLockSentinel | null>(null), wantWake = useRef(false), beeped = useRef(false);
 
   const keepAwake = useCallback(() => {
@@ -21,7 +21,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
   const start = useCallback((sec: number, l: string) => {
     try { actx.current = actx.current || new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); } catch { /* sound unavailable */ }
     keepAwake(); beeped.current = false;
-    setEnd(Date.now() + sec * 1000); setLabel(l); setShown(true); setNow(Date.now());
+    setEnd(Date.now() + sec * 1000); setTotal(sec * 1000); setLabel(l); setShown(true); setNow(Date.now());
   }, [keepAwake]);
 
   useEffect(() => { if (!shown) return; const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, [shown]);
@@ -39,7 +39,12 @@ export function TimerProvider({ children }: { children: ReactNode }) {
 
   return <TimerCtx.Provider value={{ start }}>
     {children}
-    <div className="timer" hidden={!shown} aria-live="polite">
+    <div className={"timer" + (left > 0 && left <= 10 ? " ending" : "") + (left === 0 ? " over" : "")} hidden={!shown} aria-live="polite">
+      <svg className="ring" viewBox="0 0 36 36" aria-hidden="true">
+        <circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="3.5" />
+        <circle cx="18" cy="18" r="15" fill="none" stroke="var(--accent)" strokeWidth="3.5" strokeLinecap="round" pathLength={1}
+          strokeDasharray="1" strokeDashoffset={1 - Math.max(0, Math.min(1, (end - now) / total))} transform="rotate(-90 18 18)" style={{ transition: "stroke-dashoffset .25s linear" }} />
+      </svg>
       <strong>{Math.floor(left / 60)}:{pad(left % 60)}</strong>
       <span className="lbl">{left > 0 ? "Rest · " + label : "Rest over. Next set!"}</span>
       <button onClick={() => { setEnd(e => Math.max(e, Date.now()) + 30000); beeped.current = false; }}>+30s</button>

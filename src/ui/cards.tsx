@@ -6,18 +6,27 @@ import { DAYS, dayKey, missedDay, nextFreeDay } from "../lib/program.ts";
 import { weeklyReview } from "../lib/checkin.ts";
 import type { Todo } from "../lib/todo.ts";
 import { clean, Switch } from "./common.tsx";
+import { Bump, Collapse, EASE } from "./motion.tsx";
+import { AnimatePresence, motion } from "framer-motion";
 
 export function TodoBanner({ items, onGo }: { items: Todo[]; onGo: (t: Todo) => void }) {
   const [all, setAll] = useState(false);
-  if (!items.length) return <div className="card" style={{ flexDirection: "row", alignItems: "center" }}><span className="pill ok">✓</span><b>All done for today.</b></div>;
+  if (!items.length) return <motion.div className="card" style={{ flexDirection: "row", alignItems: "center" }} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, ease: EASE }}>
+    <motion.span className="pill ok" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 18, delay: 0.1 }}>✓</motion.span><b>All done for today.</b></motion.div>;
   const shown = all ? items : items.slice(0, 3);
-  return <section className="card todo" aria-label="To do today">
-    <div className="row"><h2>To do today</h2><span className="pill bad">{items.length} open</span></div>
-    {shown.map((t, i) => <button key={i} className="todoi" onClick={() => onGo(t)}>
-      <span><b>{t.title}</b><br /><span className="muted small">{t.detail}</span></span><span aria-hidden="true">›</span>
-    </button>)}
+  const keyOf = (t: Todo) => (t.kind === "food" ? t.title : t.kind);
+  return <motion.section layout className="card todo" aria-label="To do today" transition={{ duration: 0.25, ease: EASE }}>
+    <div className="row"><h2>To do today</h2><Bump trigger={items.length}><span className="pill bad">{items.length} open</span></Bump></div>
+    <AnimatePresence initial={false}>
+      {shown.map(t => <motion.button layout key={keyOf(t)} className="todoi" onClick={() => onGo(t)}
+        initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
+        exit={{ opacity: 0, x: 60, height: 0, paddingTop: 0, paddingBottom: 0, marginTop: -6, backgroundColor: "var(--soft)" }}
+        transition={{ duration: 0.28, ease: EASE }}>
+        <span><b>{t.title}</b><br /><span className="muted small">{t.detail}</span></span><span aria-hidden="true">›</span>
+      </motion.button>)}
+    </AnimatePresence>
     {items.length > 3 && <button className="link" style={{ alignSelf: "flex-start" }} onClick={() => setAll(!all)}>{all ? "Show less" : `Show ${items.length - 3} more: ${items.slice(3).map(t => t.title).join(", ")}`}</button>}
-  </section>;
+  </motion.section>;
 }
 
 export function BodyCard({ date, foodOpen, setFoodOpen }: { date: string; foodOpen: boolean; setFoodOpen: (v: boolean) => void }) {
@@ -45,7 +54,7 @@ export function BodyCard({ date, foodOpen, setFoodOpen }: { date: string; foodOp
 
   return <section className="card" id="bodycard">
     {!e.w || edit ? <>
-      <div className="row"><h2>{date === today ? "Morning weigh-in" : "Weigh-in for " + fmt(date)}</h2>{st > 0 && <span className="pill up">{st}-day streak</span>}</div>
+      <div className="row"><h2>{date === today ? "Morning weigh-in" : "Weigh-in for " + fmt(date)}</h2>{st > 0 && <Bump trigger={st}><span className="pill up">{st}-day streak</span></Bump>}</div>
       <p className="muted small">After the toilet, before food or drink, same scale.</p>
       <div className="row start">
         <input id="bw-input" className="num" inputMode="decimal" placeholder="kg" aria-label="Bodyweight in kg" value={w} onChange={x => setW(x.target.value)} onKeyDown={x => { if (x.key === "Enter") saveW(); }} />
@@ -54,14 +63,16 @@ export function BodyCard({ date, foodOpen, setFoodOpen }: { date: string; foodOp
       </div>
     </> : <>
       <div className="row">
-        <span><b style={{ fontSize: "1.25rem" }}>{(+e.w).toFixed(1)} kg</b> <span className="muted small">{tm[date] != null ? "· trend " + tm[date].toFixed(1) + " kg" : ""}{tags.length ? " · tagged" : ""}</span></span>
-        {st > 0 && <span className="pill up">{st}-day streak</span>}
+        <span><motion.b key={e.w} style={{ fontSize: "1.25rem", display: "inline-block" }} initial={{ opacity: 0, y: -10, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 420, damping: 22 }}>{(+e.w).toFixed(1)} kg</motion.b>{" "}
+          <motion.span className="muted small" key={"t" + e.w} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.25 }}>{tm[date] != null ? "· trend " + tm[date].toFixed(1) + " kg" : ""}{tags.length ? " · tagged" : ""}</motion.span></span>
+        {st > 0 && <Bump trigger={st}><span className="pill up">{st}-day streak</span></Bump>}
       </div>
       <button className="link mut" style={{ alignSelf: "flex-start" }} onClick={() => { setEdit(true); setW(String(e.w)); }}>Change weight</button>
     </>}
-    <details id="food" open={foodOpen} onToggle={x => setFoodOpen((x.target as HTMLDetailsElement).open)}>
-      <summary>{e.kcal || e.p || e.pOk || tags.length ? "Food & notes ✓" : "Food, protein & notes"}</summary>
-      <div className="stack">
+    <div id="food">
+      <button className="link disclose" aria-expanded={foodOpen} onClick={() => setFoodOpen(!foodOpen)}>
+        {e.kcal || e.p || e.pOk || tags.length ? "Food & notes ✓" : "Food, protein & notes"}<span aria-hidden="true">›</span></button>
+      <Collapse open={foodOpen}><div className="stack" style={{ paddingTop: 8 }}>
         <div className="grid2">
           <label className="field">Calories<input className="num" inputMode="numeric" placeholder="kcal" value={kcal} onChange={x => setKcal(x.target.value)} /></label>
           <label className="field">Protein, g<input className="num" inputMode="numeric" placeholder="g" value={prot} onChange={x => setProt(x.target.value)} /></label>
@@ -73,8 +84,8 @@ export function BodyCard({ date, foodOpen, setFoodOpen }: { date: string; foodOp
         <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={saveFood}>Save</button>
         <p className="small muted">Anything that explains a jump on the scale? Tagged days are left out of your trend.</p>
         <div className="tags">{TAGS.map(([k, l]) => <button key={k} className="tag" aria-pressed={tags.includes(k)} onClick={() => toggleTag(k)}>{l}</button>)}</div>
-      </div>
-    </details>
+      </div></Collapse>
+    </div>
     {msg && <p className="small" role="status">{msg}</p>}
   </section>;
 }

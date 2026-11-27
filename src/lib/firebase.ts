@@ -5,7 +5,10 @@ import { firebaseConfig, isConfigured } from "./firebase-config.ts";
 
 let app: FirebaseApp | null = null, auth: Auth | null = null, db: Firestore | null = null;
 
-if (isConfigured()) {
+// Development only: add ?local to the URL to try the app with on-device data instead of Firebase.
+const forceLocal = import.meta.env.DEV && new URLSearchParams(location.search).has("local");
+
+if (isConfigured() && !forceLocal) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
   // Offline cache: the app keeps working in the gym without signal and syncs when back online.
