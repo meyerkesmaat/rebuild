@@ -5,6 +5,7 @@ import { plan, sessionPRs } from "../src/lib/progression.ts";
 import { calorieAdvice, trendMap, verdictAt } from "../src/lib/body.ts";
 import { DEFAULT_PROFILE, type Ctx, type Profile, type Session } from "../src/lib/types.ts";
 import { addDays } from "../src/lib/dates.ts";
+import { reminderMessage } from "../src/lib/reminders.ts";
 
 const profile: Profile = { ...DEFAULT_PROFILE, setupDone: true, clearance: "2026-12-15", holdKg: 67 };
 const ctx = (over: Partial<Ctx> = {}): Ctx => ({ profile, sessions: {}, body: {}, today: "2027-01-20", ...over });
@@ -83,5 +84,19 @@ t("body trend, verdict and calories", () => {
   assert.ok(v && v.k === "ok", JSON.stringify(v));
   const ca = calorieAdvice(profile, body, "2027-01-20");
   assert.equal(ca.src, "tdee"); assert.ok(ca.target! > 2000 && ca.target! < 3000);
+});
+t("reminders fire only when something is open", () => {
+  const date = "2027-01-11"; // a Monday, Pull day
+  const empty = ctx({ today: date });
+  assert.ok(reminderMessage("weigh", empty, {}, date));
+  assert.equal(reminderMessage("weigh", ctx({ body: { [date]: { date, w: 67 } } }), {}, date), null);
+  assert.equal(reminderMessage("workout", empty, {}, date)!.title, "Pull day");
+  assert.equal(reminderMessage("workout", ctx({ sessions: { [`s-${date}-pull`]: ses(date, "pull", { latpd: [[70, 9]] }) } }), {}, date), null);
+  assert.equal(reminderMessage("workout", empty, {}, "2027-01-17"), null); // Sunday rest
+  assert.ok(reminderMessage("food", ctx({ body: { [date]: { date, kcal: 2500 } } }), {}, date)!.body.includes("protein"));
+  const body: Ctx["body"] = {}; for (let i = 1; i <= 4; i++) { const d = addDays(date, -i); body[d] = { date: d, w: 67 }; }
+  assert.ok(reminderMessage("streak", ctx({ body }), {}, date)!.title.includes("4-day"));
+  assert.ok(reminderMessage("checkin", ctx({ body }), {}, date));
+  assert.equal(reminderMessage("checkin", ctx({ body }), { [date]: { id: date } as never }, date), null);
 });
 console.log(`\n${n} checks passed`);

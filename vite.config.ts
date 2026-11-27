@@ -29,7 +29,9 @@ export default defineConfig({
         ]
       },
       workbox: {
+        importScripts: ["push-sw.js"],
         globPatterns: ["**/*.{js,css,html,png,svg,woff2}"],
+        maximumFileSizeToCacheInBytes: 3 * 1024 * 1024,
         navigateFallback: base + "index.html",
         runtimeCaching: [
           {

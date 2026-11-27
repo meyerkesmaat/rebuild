@@ -42,6 +42,16 @@ Progress photos are compressed and stored in Firestore, so the free plan is enou
 3. In the repository: **Settings → Pages → Build and deployment → Source: GitHub Actions.**
 4. The workflow in `.github/workflows/deploy.yml` tests, builds and deploys on every push to `main`. Your app will be at `https://<your-username>.github.io/rebuild/`.
 
+## Reminders (push notifications)
+
+A scheduled GitHub Action (`.github/workflows/reminders.yml`) runs every 15 minutes, checks what's still open today in your own time zone, and sends reminders through Firebase Cloud Messaging. Free on both sides.
+
+1. **Web push key:** Firebase console → Project settings → **Cloud Messaging** → *Web configuration* → **Web Push certificates → Generate key pair**. Put the public key in `vapidKey` in [`src/lib/firebase-config.ts`](src/lib/firebase-config.ts). It's public by design.
+2. **Service account (secret):** Project settings → **Service accounts → Generate new private key**. In GitHub: repo → Settings → Secrets and variables → **Actions → New repository secret**, name `FIREBASE_SERVICE_ACCOUNT`, value: the full contents of the downloaded JSON file. Then delete the file from your computer. Never commit it.
+3. In the app (on iPhone: from the home-screen icon): **Program → Reminders → Turn on reminders**, and pick your times.
+
+GitHub pauses scheduled workflows in repos with no activity for 60 days; it emails you, and one click (or any push) turns them back on. Action logs only contain counts, never your data.
+
 ## 3. Install it on your phone
 
 - **iPhone (Safari):** open the link → Share → **Add to Home Screen**.

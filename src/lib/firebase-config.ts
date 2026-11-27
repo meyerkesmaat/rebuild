@@ -9,4 +9,7 @@ export const firebaseConfig = {
   appId: "1:717134737976:web:bfd3bfd953615505adaccd"
 };
 
-export const isConfigured = () => !!firebaseConfig.apiKey && !!firebaseConfig.projectId;
+// Firebase console → Project settings → Cloud Messaging → Web Push certificates → key pair (public key).
+export const vapidKey = "";
+
+export const isConfigured =() => !!firebaseConfig.apiKey && !!firebaseConfig.projectId;

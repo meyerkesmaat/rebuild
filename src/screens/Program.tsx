@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { signOut } from "firebase/auth";
 import { auth } from "../lib/firebase.ts";
-import { useStore } from "../lib/store.tsx";
+import { isLocalMode, useStore } from "../lib/store.tsx";
+import { RemindersCard } from "../ui/reminders.tsx";
 import { addDays, fmt, monday, WD } from "../lib/dates.ts";
 import { buildStart, DAYS, EX, phase, SCHEDULE } from "../lib/program.ts";
 import { backupJson, bodyCsv, download, setsCsv } from "../lib/export.ts";
@@ -60,6 +61,8 @@ export default function Program() {
         {[...new Set([...steps, ...machines])].map(id => <div className="row small" key={id}><span>{EX[id].n}</span><span className="muted">{profile.steps[id] ? `step ${profile.steps[id]} kg` : ""}{profile.steps[id] && profile.machine[id] ? " · " : ""}{profile.machine[id] ?? ""}</span></div>)}</div>}
       {Object.keys(profile.overrides || {}).length > 0 && <button className="link mut" style={{ alignSelf: "flex-start" }} onClick={() => st.updateProfile({ overrides: {} })}>Reset moved and skipped days</button>}
     </section>
+
+    {!isLocalMode() && <RemindersCard />}
 
     <section className="card"><h2>How the app sets your weights</h2><ul className="plain small">
       <li>Big lifts: a heavy top set, then a back-off set about 10% lighter. Other exercises: 1–2 sets at the same weight. All prefilled for you.</li>

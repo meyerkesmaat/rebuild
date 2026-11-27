@@ -19,7 +19,27 @@ export interface Profile {
   kcalTarget: number | null;
   /** Per-date day overrides from rescheduling: a day key, "moved" or "skipped". */
   overrides: Record<string, string>;
+  reminders?: Reminders;
 }
+
+export type ReminderKey = "weigh" | "streak" | "workout" | "food" | "checkin";
+export interface Reminders {
+  enabled: boolean;
+  /** IANA time zone of the phone that turned reminders on, e.g. Europe/Amsterdam. */
+  tz: string;
+  items: Record<ReminderKey, { on: boolean; time: string }>;
+}
+export const DEFAULT_REMINDERS: Reminders = {
+  enabled: false,
+  tz: "Europe/Amsterdam",
+  items: {
+    weigh: { on: true, time: "09:00" },
+    streak: { on: true, time: "11:00" },
+    workout: { on: true, time: "18:00" },
+    food: { on: true, time: "21:30" },
+    checkin: { on: true, time: "12:00" }
+  }
+};
 
 export interface SetEntry { w: string; r: string; rpe: string; done: boolean; t?: number }
 
