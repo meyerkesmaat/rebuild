@@ -1,9 +1,9 @@
-// Draws the app icon (a white dumbbell on forest green) and writes the PNG sizes the PWA needs.
+// Draws the app icon (a white dumbbell on black) and writes the PNG sizes the PWA needs.
 // No dependencies: rasterises simple shapes with 4x supersampling and encodes PNG with zlib.
 import { deflateSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
 
-const BG = [47, 107, 79], FG = [238, 246, 240];
+const BG = [10, 10, 10], FG = [255, 255, 255];
 
 function crc32(buf) {
   let c, crc = 0xffffffff;

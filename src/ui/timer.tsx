@@ -42,7 +42,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     <div className={"timer" + (left > 0 && left <= 10 ? " ending" : "") + (left === 0 ? " over" : "")} hidden={!shown} aria-live="polite">
       <svg className="ring" viewBox="0 0 36 36" aria-hidden="true">
         <circle cx="18" cy="18" r="15" fill="none" stroke="currentColor" strokeOpacity=".2" strokeWidth="3.5" />
-        <circle cx="18" cy="18" r="15" fill="none" stroke="var(--accent)" strokeWidth="3.5" strokeLinecap="round" pathLength={1}
+        <circle cx="18" cy="18" r="15" fill="none" stroke="var(--signal)" strokeWidth="3.5" strokeLinecap="round" pathLength={1}
           strokeDasharray="1" strokeDashoffset={1 - Math.max(0, Math.min(1, (end - now) / total))} transform="rotate(-90 18 18)" style={{ transition: "stroke-dashoffset .25s linear" }} />
       </svg>
       <strong>{Math.floor(left / 60)}:{pad(left % 60)}</strong>
