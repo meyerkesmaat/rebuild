@@ -31,6 +31,14 @@ jobs:
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
       - run: cp dist/index.html dist/404.html
+      # Live-update bundle for the iPhone app (downloaded by src/lib/updater.ts at app start)
+      - name: Build iPhone app bundle
+        run: |
+          V="${{ github.run_number }}"
+          BUNDLE_VERSION="$V" npx vite build --mode native
+          mkdir -p dist/native
+          (cd dist-native && zip -qr "../dist/native/bundle-$V.zip" .)
+          node scripts/native-manifest.mjs "$V" "bundle-$V.zip"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

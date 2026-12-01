@@ -8,3 +8,6 @@ dev-dist
 
 # Old claude.ai prototype (contains personal data)
 prototype/
+dist-native
+Rebuild.ipa
+ios/App/build

@@ -1,7 +1,7 @@
 // Draws the app icon (a white dumbbell on black) and writes the PNG sizes the PWA needs.
 // No dependencies: rasterises simple shapes with 4x supersampling and encodes PNG with zlib.
 import { deflateSync } from "node:zlib";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 
 const BG = [10, 10, 10], FG = [255, 255, 255];
 
@@ -33,9 +33,9 @@ function inRoundRect(x, y, x0, y0, x1, y1, r) {
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 }
 // shapes in a 0..1 unit square
-function draw(size, { maskable }) {
-  const S = 4, out = Buffer.alloc(size * size * 4);
-  const scale = maskable ? 0.72 : 0.86, off = (1 - scale) / 2;
+function draw(size, { maskable, scale: sc, ss } = {}) {
+  const S = ss ?? 4, out = Buffer.alloc(size * size * 4);
+  const scale = sc ?? (maskable ? 0.72 : 0.86), off = (1 - scale) / 2;
   const fg = [
     [0.18, 0.47, 0.82, 0.53, 0.03],   // bar
     [0.24, 0.30, 0.33, 0.70, 0.04],   // inner plate L
@@ -66,4 +66,11 @@ writeFileSync("public/icons/icon-512.png", draw(512, { maskable: false }));
 writeFileSync("public/icons/icon-maskable-512.png", draw(512, { maskable: true }));
 writeFileSync("public/icons/apple-touch-icon.png", draw(180, { maskable: true }));
 writeFileSync("public/icons/favicon.png", draw(64, { maskable: false }));
+// iOS app (Capacitor): opaque full-bleed icon (iOS rounds the corners itself) and a black launch screen.
+if (existsSync("ios/App/App/Assets.xcassets")) {
+  writeFileSync("ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png", draw(1024, { maskable: true, scale: 0.8 }));
+  const splash = draw(2732, { maskable: true, scale: 0.16, ss: 1 });
+  for (const n of ["splash-2732x2732.png", "splash-2732x2732-1.png", "splash-2732x2732-2.png"]) writeFileSync("ios/App/App/Assets.xcassets/Splash.imageset/" + n, splash);
+  console.log("iOS icon and splash written");
+}
 console.log("Icons written to public/icons");

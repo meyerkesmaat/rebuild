@@ -59,6 +59,51 @@ GitHub pauses scheduled workflows in repos with no activity for 60 days; it emai
 
 It then opens full screen, without browser bars, and keeps working without signal. Changes sync when you're back online.
 
+## 4. iPhone app (native, sideloaded)
+
+The same app wrapped with [Capacitor](https://capacitorjs.com): real Taptic Engine haptics, reminders scheduled on the phone itself (on time, offline), no browser bars. Installed with a free Apple ID and kept alive by SideStore.
+
+### A. One-time setup on the Mac
+
+1. Install **Xcode** from the Mac App Store (large download). Open it once and let it install its components.
+2. Install Node.js 22 or newer from https://nodejs.org.
+3. In Terminal:
+   ```
+   git clone https://github.com/meyerkesmaat/rebuild.git
+   cd rebuild
+   npm install
+   npm run ios:sync
+   npm run ios:open
+   ```
+4. In Xcode: **Settings → Accounts → +** and sign in with your Apple ID.
+5. Select the **App** target → **Signing & Capabilities** → Team: *your name (Personal Team)*. If Xcode says the bundle ID is taken, change it (for example `nl.yourname.rebuild`).
+
+### B. First install with a cable (quick test)
+
+1. Connect the iPhone, unlock it, tap **Trust**.
+2. In Xcode pick your iPhone at the top and press **Run** (▶).
+3. On the iPhone: **Settings → Privacy & Security → Developer Mode → On** (restart when asked), then **Settings → General → VPN & Device Management → your Apple ID → Trust**.
+4. Run again. The app opens. Sign in and turn on reminders under Program.
+
+An app installed this way stops opening after 7 days. Step C keeps it alive.
+
+### C. Keep it running with SideStore
+
+SideStore re-signs the app on the iPhone itself every few days, no computer needed afterwards.
+
+1. Install SideStore by following the official guide: https://docs.sidestore.io (it uses the Mac once to create a pairing file).
+2. Build the app file on the Mac: `npm run ios:ipa`. This creates **Rebuild.ipa** in the repo folder.
+3. AirDrop **Rebuild.ipa** to the iPhone (or save it to iCloud Drive), open SideStore → **My Apps → +** and pick the file.
+4. Delete the Xcode-installed copy if you have both. Your data is safe: it lives in your account.
+5. SideStore refreshes apps in the background; if it ever fails, open SideStore and tap **Refresh**.
+
+A free Apple ID allows 3 sideloaded apps at once (SideStore counts as one) and doesn't allow server push, so the iPhone app schedules its reminders on the device. If you also used the web app's reminders, turn those off in the web app to avoid double notifications.
+
+### D. Updates
+
+- **Normal changes** (screens, logic, design) are pushed to GitHub, and the iPhone app downloads them at start and applies them on the next launch. Nothing to do.
+- **Native changes** (new plugins, iOS settings) bump `NATIVE_API` in `src/lib/updater.ts`. Then on the Mac: `git pull`, `npm install`, `npm run ios:ipa`, and install the new Rebuild.ipa through SideStore.
+
 ## Project layout
 
 ```
@@ -68,6 +113,9 @@ src/lib/body.ts          weight trend, weekly verdict, calorie advice
 src/lib/checkin.ts       weekly check-in review
 src/lib/store.tsx        Firebase sync (with offline cache) and local mode
 src/screens/             Home, Workout, Body, Progress, Program, sign-in and setup
+src/lib/native.ts        iPhone app detection; localReminders.ts, updater.ts, nativeInit.ts for native features
+ios/                     Xcode project (Capacitor); capacitor.config.ts holds the app ID and plugin settings
+scripts/make-ipa.sh      builds Rebuild.ipa on a Mac for SideStore
 ```
 
 This app gives general training guidance, not medical advice.

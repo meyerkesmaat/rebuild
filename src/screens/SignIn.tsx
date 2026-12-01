@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { createUserWithEmailAndPassword, GoogleAuthProvider, sendPasswordResetEmail, signInWithEmailAndPassword, signInWithPopup } from "firebase/auth";
 import { auth } from "../lib/firebase.ts";
+import { isNative } from "../lib/native.ts";
 
 const MSG: Record<string, string> = {
   "auth/invalid-credential": "That email and password don't match. Check them, or reset your password.",
@@ -42,7 +43,7 @@ export default function SignIn() {
     {err && <p className="error" role="alert">{err}</p>}
     {info && <p className="small" role="status">{info}</p>}
     <button className="btn block" disabled={busy}>{mode === "in" ? "Sign in" : "Create account"}</button>
-    <button type="button" className="btn ghost block" onClick={google}>Continue with Google</button>
+    {!isNative() && <button type="button" className="btn ghost block" onClick={google}>Continue with Google</button>}
     <div className="row">
       <button type="button" className="link" onClick={() => { setMode(mode === "in" ? "up" : "in"); setErr(""); }}>{mode === "in" ? "Create account" : "I already have an account"}</button>
       {mode === "in" && <button type="button" className="link mut" onClick={reset}>Forgot password</button>}

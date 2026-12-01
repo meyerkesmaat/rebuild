@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import { isNative } from "./lib/native.ts";
+import { setStatusBar } from "./lib/nativeInit.ts";
+import { syncLocalReminders } from "./lib/localReminders.ts";
 import { isLocalMode, useStore } from "./lib/store.tsx";
 import { EASE, haptic } from "./ui/motion.tsx";
 import { Skeleton } from "./ui/common.tsx";
@@ -43,7 +46,20 @@ export default function App() {
     const t = st.profile.theme, root = document.documentElement;
     if (t === "light" || t === "dark") root.setAttribute("data-theme", t); else root.removeAttribute("data-theme");
     try { localStorage.setItem("rebuild-theme", t); } catch { /* private mode */ }
+    if (isNative()) {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      const apply = () => setStatusBar(t === "dark" || (t === "auto" && mq.matches));
+      apply(); mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
+    }
   }, [st.profile.theme]);
+
+  // iPhone app: keep the on-device reminders in line with what's still open today.
+  const { ctx, checkins } = st;
+  useEffect(() => {
+    if (!isNative() || !st.loaded) return;
+    const t = setTimeout(() => { syncLocalReminders(ctx, checkins).catch(() => {}); }, 1500);
+    return () => clearTimeout(t);
+  }, [ctx, checkins, st.loaded]);
 
   const go = useCallback((v: View, d?: string) => { if (d) setDate(d); setView(v); }, [setView]);
 

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { Haptics, ImpactStyle, NotificationType } from "@capacitor/haptics";
+import { isNative } from "../lib/native.ts";
 
 export const EASE = [0.2, 0.8, 0.2, 1] as const;
 export const motionOK = () => !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -8,7 +10,7 @@ export type HapticKind = "tick" | "tap" | "success" | "warning";
 const PATTERNS: Record<HapticKind, number | number[]> = { tick: 8, tap: 14, success: [14, 70, 22], warning: [24, 60, 24, 60, 24] };
 const HAPTICS_KEY = "rebuild-haptics";
 export const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-export const hapticsSupported = () => typeof navigator.vibrate === "function" || isIOS();
+export const hapticsSupported = () => isNative() || typeof navigator.vibrate === "function" || isIOS();
 export function hapticsOn() { try { return localStorage.getItem(HAPTICS_KEY) !== "off"; } catch { return true; } }
 export function setHapticsOn(on: boolean) { try { localStorage.setItem(HAPTICS_KEY, on ? "on" : "off"); } catch { /* private mode */ } }
 
@@ -27,6 +29,13 @@ function iosTick() {
 export function haptic(kind: HapticKind = "tap") {
   try {
     if (!hapticsOn()) return;
+    if (isNative()) {
+      // The iPhone app uses the real Taptic Engine.
+      if (kind === "success") Haptics.notification({ type: NotificationType.Success });
+      else if (kind === "warning") Haptics.notification({ type: NotificationType.Warning });
+      else Haptics.impact({ style: kind === "tick" ? ImpactStyle.Light : ImpactStyle.Medium });
+      return;
+    }
     if (typeof navigator.vibrate === "function") { navigator.vibrate(PATTERNS[kind]); return; }
     if (isIOS()) iosTick();
   } catch { /* not supported */ }
