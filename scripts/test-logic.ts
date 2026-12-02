@@ -67,6 +67,10 @@ t("order and skip", () => {
   const pl = sessionPlan(profile, "2027-01-11", "pull", s);
   assert.equal(pl[0].id, "wrist"); assert.equal(pl.find(x => x.id === "sacr")!.skipped, true);
 });
+t("your own replacement for a 'not in my gym' exercise is used", () => {
+  const pr = { ...profile, unavailable: { latpd: true }, replacements: { latpd: "mrow" } };
+  assert.equal(basePlan(pr, "2027-01-11", "pull")[0].id, "mrow");
+});
 t("missed day detection and free day", () => {
   const m = missedDay(profile, {}, "2027-01-13");
   assert.deepEqual(m, { date: "2027-01-11", dk: "pull" });

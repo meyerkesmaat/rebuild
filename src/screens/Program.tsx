@@ -7,7 +7,7 @@ import { addDays, fmt, monday, WD } from "../lib/dates.ts";
 import { buildStart, DAYS, EX, phase, SCHEDULE } from "../lib/program.ts";
 import { backupJson, bodyCsv, download, setsCsv } from "../lib/export.ts";
 import type { Theme } from "../lib/types.ts";
-import { clean, Expand, Seg, Switch } from "../ui/common.tsx";
+import { clean, Expand, Seg, Switch, Title } from "../ui/common.tsx";
 import { haptic, hapticsOn, hapticsSupported, setHapticsOn } from "../ui/motion.tsx";
 
 export default function Program() {
@@ -28,7 +28,7 @@ export default function Program() {
   const stamp = today;
 
   return <>
-    <header className="head"><span className="eyebrow">Program</span><h1>Rebuild, then grow</h1>
+    <header className="head"><Title text="Program" />
       <p className="muted small">5 days around Muay Thai · back, arms, forearms, quads first · lower-back friendly</p></header>
 
     <section className="card"><h2>Phases</h2>
@@ -61,7 +61,7 @@ export default function Program() {
         <button className="btn ghost sm" style={{ alignSelf: "flex-end" }} onClick={() => { const v = parseFloat(clean(hold)); if (!(v > 30 && v < 250)) { setMsg("Enter a weight in kg."); return; } st.updateProfile({ holdKg: Math.round(v * 10) / 10 }); setMsg("Saved."); }}>Save</button></div>
       {msg && <p className="small" role="status">{msg}</p>}
       <div className="stack"><b>Not in my gym</b>
-        {outs.length ? outs.map(id => <div className="row small" key={id}><span>{EX[id].n}</span><button className="link" onClick={() => { const u = { ...profile.unavailable }; delete u[id]; st.updateProfile({ unavailable: u }); }}>Put back</button></div>)
+        {outs.length ? outs.map(id => <div className="row small" key={id}><span>{EX[id].n}{profile.replacements?.[id] && EX[profile.replacements[id]] ? <span className="muted"> → {EX[profile.replacements[id]].n}</span> : null}</span><button className="link" onClick={() => { const u = { ...profile.unavailable }; delete u[id]; const rp = { ...profile.replacements }; delete rp[id]; st.updateProfile({ unavailable: u, replacements: rp }); }}>Put back</button></div>)
           : <p className="xs muted">None. Use “More” on an exercise.</p>}</div>
       {(steps.length > 0 || machines.length > 0) && <div className="stack"><b>Your exercise settings</b>
         {[...new Set([...steps, ...machines])].map(id => <div className="row small" key={id}><span>{EX[id].n}</span><span className="muted">{profile.steps[id] ? `step ${profile.steps[id]} kg` : ""}{profile.steps[id] && profile.machine[id] ? " · " : ""}{profile.machine[id] ?? ""}</span></div>)}</div>}

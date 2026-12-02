@@ -5,7 +5,7 @@ import { buildStart } from "../lib/program.ts";
 import { calorieAdvice, lastWaist, protHit, streak, targetBW, targetRate, trendMap, verdictAt, weighCount } from "../lib/body.ts";
 import { compressImage } from "../lib/image.ts";
 import type { PhotoMeta } from "../lib/types.ts";
-import { clean, LineChart, Modal, Seg } from "../ui/common.tsx";
+import { clean, LineChart, Modal, Seg, Title } from "../ui/common.tsx";
 
 const VCOPY = {
   hold: { ok: "Holding steady.", fast: "Gaining. Eat ~150 kcal less a day.", slow: "Losing. Eat ~150 kcal more a day." },
@@ -38,7 +38,7 @@ export default function Body() {
   const target = profile.kcalTarget ?? ca.target;
 
   return <>
-    <header className="head"><h1>Body</h1></header>
+    <header className="head"><Title text="Body" /></header>
 
     <section className="card">
       <div className="row"><h2>This week's verdict</h2>{v && <span className={"pill " + pillCls[v.k]}>{pillTxt[v.k]}</span>}</div>

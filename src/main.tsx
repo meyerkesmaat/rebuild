@@ -7,8 +7,10 @@ import { StoreProvider } from "./lib/store.tsx";
 import { TimerProvider } from "./ui/timer.tsx";
 import { isNative } from "./lib/native.ts";
 import { initNative } from "./lib/nativeInit.ts";
+import { keepFocusedFieldVisible } from "./lib/keyboard.ts";
 import "./styles.css";
 
+keepFocusedFieldVisible();
 if (isNative()) initNative();
 else registerSW({ immediate: true });
 

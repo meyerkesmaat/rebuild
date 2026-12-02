@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useDragControls } from "framer-motion";
 import { Collapse, haptic } from "./motion.tsx";
 import { fmt, iso, parse } from "../lib/dates.ts";
@@ -117,4 +117,18 @@ export function Expand({ title, children }: { title: string; children: ReactNode
     <button className="disclose expand" aria-expanded={open} onClick={() => setOpen(!open)}><span className="t">{title}</span><span aria-hidden="true">›</span></button>
     <Collapse open={open}>{children}</Collapse>
   </section>;
+}
+
+/** iOS-style large title: as it scrolls away, a compact frosted bar with the same title takes over at the top. */
+export function Title({ text, extra }: { text: string; extra?: ReactNode }) {
+  const ref = useRef<HTMLHeadingElement>(null), [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting && e.boundingClientRect.top < 60), { rootMargin: "-56px 0px 0px 0px" });
+    io.observe(el); return () => io.disconnect();
+  }, []);
+  return <>
+    <div className={"topbar" + (compact ? " show" : "")} aria-hidden="true"><span>{text}</span></div>
+    <h1 ref={ref} className="largetitle">{text}{extra && <> {extra}</>}</h1>
+  </>;
 }

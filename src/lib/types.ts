@@ -19,6 +19,8 @@ export interface Profile {
   kcalTarget: number | null;
   /** Per-date day overrides from rescheduling: a day key, "moved" or "skipped". */
   overrides: Record<string, string>;
+  /** Your chosen replacement for an exercise marked "not in my gym". */
+  replacements?: Record<string, string>;
   reminders?: Reminders;
 }
 

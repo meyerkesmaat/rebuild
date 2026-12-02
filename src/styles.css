@@ -250,3 +250,75 @@ select { border: 0; border-radius: 12px; background: var(--field); padding: 9px 
 .grid2 > * { min-width: 0; }
 .field input, .field select { width: 100%; min-width: 0; }
 input[type="date"], input[type="time"] { -webkit-appearance: none; appearance: none; min-height: 40px; }
+
+/* Text fields: the focus ring sits inside the field, so containers that clip (collapsing sections) never cut it off. */
+input:focus, textarea:focus, select:focus { outline: none; }
+.num:focus, .txt:focus, .rpe:focus, .field input:focus, .field select:focus, select:focus { box-shadow: inset 0 0 0 2px var(--ink); }
+.stepper:focus-within { box-shadow: inset 0 0 0 2px var(--ink); }
+.stepper input:focus { box-shadow: none; }
+
+/* ---------- Liquid glass ---------- */
+:root { --glass: rgba(250, 250, 250, .64); --glass-edge: rgba(255, 255, 255, .85); --glass-ring: rgba(0, 0, 0, .06); --glass-shade: rgba(0, 0, 0, .10); --glass-pill: rgba(0, 0, 0, .065); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --glass: rgba(30, 30, 32, .58); --glass-edge: rgba(255, 255, 255, .16); --glass-ring: rgba(255, 255, 255, .08); --glass-shade: rgba(0, 0, 0, .55); --glass-pill: rgba(255, 255, 255, .13); } }
+:root[data-theme="dark"] { --glass: rgba(30, 30, 32, .58); --glass-edge: rgba(255, 255, 255, .16); --glass-ring: rgba(255, 255, 255, .08); --glass-shade: rgba(0, 0, 0, .55); --glass-pill: rgba(255, 255, 255, .13); }
+.glass { background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-ring), 0 10px 30px var(--glass-shade); }
+
+/* Floating tab bar: a glass capsule; the active tab gets a glass pill behind icon and label. */
+.tabs { background: transparent; border-top: 0; pointer-events: none;
+  padding: 0 max(12px, env(safe-area-inset-left, 0px)) calc(env(safe-area-inset-bottom, 0px) + 8px) max(12px, env(safe-area-inset-right, 0px)); }
+.tabs nav { pointer-events: auto; max-width: 520px; padding: 5px; border-radius: 32px;
+  background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%);
+  box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-ring), 0 10px 30px var(--glass-shade); }
+.tabs a { padding: 7px 0 6px; border-radius: 26px; transition: color .2s; }
+.tabs a.on { color: var(--ink); }
+.tabpill { inset: 0; top: 0; left: 0; width: auto; height: auto; margin: 0; border-radius: 26px; background: var(--glass-pill); box-shadow: inset 0 1px 0 var(--glass-edge); }
+.tbadge { top: 2px; }
+.timer { bottom: calc(env(safe-area-inset-bottom, 0px) + 86px); }
+
+/* Collapsing large title: a frosted compact bar fades in at the top once the big title scrolls away. */
+.largetitle { font-size: 2.1rem; letter-spacing: -.03em; }
+.topbar { position: fixed; top: 0; left: 0; right: 0; z-index: 14; pointer-events: none;
+  height: calc(env(safe-area-inset-top, 0px) + 46px); padding-top: env(safe-area-inset-top, 0px);
+  display: flex; align-items: center; justify-content: center; transition: background-color .2s, box-shadow .2s, -webkit-backdrop-filter .2s, backdrop-filter .2s; }
+.topbar span { font-weight: 700; font-size: 1.02rem; letter-spacing: -.01em; opacity: 0; transform: translateY(8px); transition: opacity .2s, transform .25s cubic-bezier(.2, .8, .2, 1); }
+.topbar.show { background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); box-shadow: 0 1px 0 var(--line); }
+.topbar.show span { opacity: 1; transform: none; }
+/* The status-bar strip is always frosted in the iPhone app, so content never scrolls under the clock unblurred. */
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 13;
+  background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); }
+
+/* Press feedback: things you tap give a little and spring back. */
+.btn, .iconbtn, .chk, .todoi, .tag, .rate button, .seg button, .tabs a, .wd, .exh, .stepper button, .link, .photos button, .daynav button {
+  transition: transform .18s cubic-bezier(.3, 1.6, .5, 1), background-color .15s, color .15s; -webkit-tap-highlight-color: transparent; }
+.btn:active, .iconbtn:active, .todoi:active, .tag:active, .rate button:active, .seg button:active, .wd:active, .photos button:active, .daynav button:active { transform: scale(.96); transition-duration: .08s; }
+.chk:active { transform: scale(.88); transition-duration: .08s; }
+.stepper button:active { transform: scale(.8); transition-duration: .06s; }
+.tabs a:active { transform: scale(.92); transition-duration: .08s; }
+.exh:active { transform: scale(.99); transition-duration: .08s; }
+.link:active { opacity: .6; }
+html { -webkit-text-size-adjust: 100%; }
+body { overscroll-behavior-y: auto; }
+
+/* Weight wheel picker */
+.wheel { position: relative; height: 220px; border-radius: 16px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.wheel-list { height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.wheel-list::-webkit-scrollbar { display: none; }
+.wheel-row { height: 44px; scroll-snap-align: center; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 1.25rem; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; transition: color .15s, transform .15s; cursor: pointer; }
+.wheel-row span { font-size: .8rem; font-weight: 600; }
+.wheel-row.on { color: var(--ink); font-weight: 800; transform: scale(1.08); }
+.wheel-band { position: absolute; left: 10px; right: 10px; top: 88px; height: 44px; border-radius: 12px; background: var(--field); pointer-events: none; }
+.wheel-list { position: relative; z-index: 1; }
+
+/* Swipe a logged set to undo */
+.swipewrap { position: relative; border-radius: 12px; }
+.swipebg { position: absolute; inset: 4px 0; border-radius: 12px; background: var(--bad); color: var(--surface); display: flex; align-items: center; justify-content: flex-end; padding-right: 18px; font-weight: 800; font-size: .82rem; }
+.swipefront { position: relative; background: var(--surface); }
+
+/* Long-press menu and pickers */
+.exh { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.menu { display: flex; flex-direction: column; background: var(--surface); border-radius: 16px; box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; }
+.menu button { border: 0; background: none; text-align: left; padding: 14px 16px; font-size: 1rem; font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--ink); }
+.menu button + button { box-shadow: 0 -1px 0 var(--line); }
+.menu button:active { background: var(--field); }
+.menu button:disabled { color: var(--muted); opacity: .5; }

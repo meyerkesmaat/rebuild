@@ -4,7 +4,7 @@ import { addDays, fmt, monday, WD } from "../lib/dates.ts";
 import { DAYS, dayKey, EX, MUSCLES, sessionPlan, type Muscle } from "../lib/program.ts";
 import { e1, goodSet } from "../lib/progression.ts";
 import type { Session } from "../lib/types.ts";
-import { LineChart } from "../ui/common.tsx";
+import { LineChart, Title } from "../ui/common.tsx";
 
 const anyDone = (s?: Session) => !!s && Object.values(s.sets || {}).some(a => a.some(x => x.done));
 
@@ -30,7 +30,7 @@ export default function Progress() {
   }
 
   return <>
-    <header className="head"><span className="eyebrow">Progress</span><h1>How you're growing</h1></header>
+    <header className="head"><Title text="Progress" /></header>
 
     <section className="card">
       <div className="row"><h2>Exercise history</h2>{ids.length > 0 && <select value={cur ?? ""} onChange={e => setExId(e.target.value)} aria-label="Exercise">{ids.map(id => <option key={id} value={id}>{EX[id].n}</option>)}</select>}</div>

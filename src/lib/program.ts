@@ -96,7 +96,12 @@ const isOut = (p: Profile, id: string) => !!p.unavailable?.[id];
 
 function pickId(p: Profile, main: string, alt: string | null, useAlt: boolean, used: Set<string>) {
   const order = useAlt && alt ? [alt, main] : [main, alt];
-  for (const id of order) if (id && !isOut(p, id) && !used.has(id)) return id;
+  for (const id of order) {
+    if (!id) continue;
+    if (!isOut(p, id) && !used.has(id)) return id;
+    const r = p.replacements?.[id]; // the replacement you picked yourself
+    if (r && EX[r] && !isOut(p, r) && !used.has(r)) return r;
+  }
   const m = EX[main];
   return Object.keys(EX).find(id => EX[id].m === m.m && !isOut(p, id) && !used.has(id) && !!EX[id].c === !!m.c && !(EX[id].chest && !m.chest))
     || Object.keys(EX).find(id => EX[id].m === m.m && !isOut(p, id) && !used.has(id)) || null;

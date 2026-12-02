@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Nav } from "../App.tsx";
 import { emptySession, sid, useStore } from "../lib/store.tsx";
 import { addDays, daysBetween, fmt, monday, parse, WD } from "../lib/dates.ts";
@@ -6,10 +6,11 @@ import { coachNotes, coachShort, DAYS, dayKey, EX, phase, r1, sessionPlan, stepF
 import { plan, sessionPRs, sessionVolume, type Badge, type Plan } from "../lib/progression.ts";
 import type { Session } from "../lib/types.ts";
 import { useTimer } from "../ui/timer.tsx";
-import { clean, Confetti, Modal, Rate, Rich } from "../ui/common.tsx";
+import { clean, Confetti, Modal, Rate, Rich, Title } from "../ui/common.tsx";
 import { RescheduleCard } from "../ui/cards.tsx";
 import { Collapse, CountUp, haptic, roll } from "../ui/motion.tsx";
 import { motion } from "framer-motion";
+import { WeightWheel } from "../ui/wheel.tsx";
 
 const BADGE: Record<Badge, [string, string]> = { up: ["up", "↑ weight up"], down: ["warn", "↓ lighter"], hold: ["", "same weight"], deload: ["warn", "deload"], cap: ["warn", "capped"], new: ["", "first time"], flag: ["bad", "easier"] };
 /** The one line that matters per exercise: what to lift today. Details live behind "Why?". */
@@ -32,7 +33,26 @@ function Coach({ short, notes }: { short: string | null; notes: string[] }) {
 
 const doneCount =(s: Session | undefined, id: string) => (s?.sets[id] || []).filter(x => x.done).length;
 
+/** Swipe left or right anywhere on the screen to go to the next or previous day. */
 export default function Workout({ nav }: { nav: Nav }) {
+  const [dir, setDir] = useState(0);
+  const start = useRef<{ x: number; y: number; t: number } | null>(null);
+  const go = (d: 1 | -1) => { setDir(d); haptic("tick"); nav.setDate(addDays(nav.date, d)); };
+  const ignore = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input, textarea, .stepper, .swipewrap, .wheel, .modal, .tags, .chart");
+  return <div className="screen"
+    onTouchStart={e => { if (e.touches.length !== 1 || ignore(e.target)) { start.current = null; return; } start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }; }}
+    onTouchEnd={e => {
+      const s0 = start.current; start.current = null; if (!s0) return;
+      const t = e.changedTouches[0], dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+      if (Math.abs(dx) > 70 && Math.abs(dy) < 45 && Date.now() - s0.t < 600) go(dx < 0 ? 1 : -1);
+    }}>
+    <motion.div key={nav.date} className="screen" initial={{ opacity: 0, x: dir * 40 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}>
+      <WorkoutDay nav={{ ...nav, setDate: d => { setDir(d > nav.date ? 1 : -1); nav.setDate(d); } }} />
+    </motion.div>
+  </div>;
+}
+
+function WorkoutDay({ nav }: { nav: Nav }) {
   const st = useStore();
   const { profile, sessions, today } = st;
   const date = nav.date, dk = dayKey(profile, date), ph = phase(profile, date), day = DAYS[dk];
@@ -49,7 +69,7 @@ export default function Workout({ nav }: { nav: Nav }) {
     for (let d = profile.clearance, i = 0; first.length < 3 && i < 10; d = addDays(d, 1), i++) { const k = dayKey(profile, d); if (DAYS[k]) first.push([d, k]); }
     return <>{strip}
       <header className="head"><span className="eyebrow">Recovery · {fmt(date, { weekday: "long", day: "numeric", month: "short" })}</span>
-        <h1>{left} day{left === 1 ? "" : "s"} to go</h1>
+        <Title text={`${left} day${left === 1 ? "" : "s"} to go`} />
         <p className="muted">Cleared to train from {fmt(profile.clearance, { weekday: "long", day: "numeric", month: "long" })}.{profile.surgeryDate ? ` You are ${Math.floor(daysBetween(profile.surgeryDate, date) / 7)} weeks and ${daysBetween(profile.surgeryDate, date) % 7} days post-op.` : ""}</p></header>
       <div className="coach"><div><b>Recovery comes first.</b> No gym work until your surgeon clears you. Hold your weight around {profile.holdKg} kg: you keep muscle without adding fat.</div></div>
       <section className="card"><h2>Your first sessions</h2>
@@ -63,7 +83,7 @@ export default function Workout({ nav }: { nav: Nav }) {
       : dk === "skipped" ? ["Skipped", "You chose to skip this workout. No problem: the program carries on."]
       : ["Rest day", "Recover: eat your protein, walk, sleep 8 hours."];
     return <>{strip}{date === today && <RescheduleCard />}
-      <header className="head"><span className="eyebrow">{fmt(date, { weekday: "long", day: "numeric", month: "short" })}</span><h1>{t[0]}</h1><p className="muted">{t[1]}</p></header></>;
+      <header className="head"><span className="eyebrow">{fmt(date, { weekday: "long", day: "numeric", month: "short" })}</span><Title text={t[0]} /><p className="muted">{t[1]}</p></header></>;
   }
 
   const pl = sessionPlan(profile, date, dk, s), active = pl.filter(p => !p.skipped);
@@ -85,7 +105,7 @@ export default function Workout({ nav }: { nav: Nav }) {
     {date === today && <RescheduleCard />}
     <header className="head">
       <span className="eyebrow">{ey} · {fmt(date, { weekday: "long", day: "numeric", month: "short" })}</span>
-      <h1>{day.name}{day.optional && <> <span className="chip">optional</span></>}</h1>
+      <Title text={day.name} extra={day.optional ? <span className="chip">optional</span> : null} />
       <div className="muted">{day.focus}</div>
       <div className="chips">
         <span className="chip">~{mins} min</span>
@@ -170,9 +190,23 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
   const bumpR = (k: number, d: 1 | -1) => { const cur = parseInt(logged[k]?.r || pg.reps[k] || String(ex.r[0]), 10) || 0; setField(k, "r", String(Math.max(0, cur + d)), 400); roll(`r-${p.base}-${k}`, d); haptic("tick"); };
   const [why, setWhy] = useState(false);
   const head = headline(pg, ex, p.sets);
+  const [wheelK, setWheelK] = useState<number | null>(null), [typeK, setTypeK] = useState<number | null>(null);
+  const [menu, setMenu] = useState(false), [replace, setReplace] = useState<null | "swap" | "gym">(null);
+  const undo = (k: number) => { haptic("tap"); mut(x => { ensure(x, k)[k].done = false; }, 200); };
+  // long-press on the exercise header opens a quick menu
+  const lp = useRef<{ t: ReturnType<typeof setTimeout> | null; fired: boolean; x: number; y: number }>({ t: null, fired: false, x: 0, y: 0 });
+  const lpStart = (e: React.PointerEvent) => { lp.current.fired = false; lp.current.x = e.clientX; lp.current.y = e.clientY; lp.current.t = setTimeout(() => { lp.current.fired = true; lp.current.t = null; haptic("tap"); setMenu(true); }, 450); };
+  const lpMove = (e: React.PointerEvent) => { if (lp.current.t && (Math.abs(e.clientX - lp.current.x) > 8 || Math.abs(e.clientY - lp.current.y) > 8)) { clearTimeout(lp.current.t); lp.current.t = null; } };
+  const lpEnd = () => { if (lp.current.t) clearTimeout(lp.current.t); lp.current.t = null; };
+  const chooseReplacement = (id: string) => {
+    haptic("success");
+    if (replace === "swap") mut(x => { x.swaps = { ...x.swaps, [p.base]: id }; }, 100);
+    else { st.updateProfile({ unavailable: { ...profile.unavailable, [p.id]: true }, replacements: { ...profile.replacements, [p.id]: id } }); if (p.swappedFrom) mut(x => { delete x.swaps[p.base]; }, 100); }
+    setReplace(null);
+  };
   const tick = (k: number) => {
     const L = logged[k];
-    if (L?.done) { haptic("tap"); mut(x => { ensure(x, k)[k].done = false; }, 200); return; }
+    if (L?.done) { undo(k); return; }
     const w = clean(shownW(k)), r = clean(L?.r || pg.reps[k] || String(ex.r[1]));
     if (w === "") { document.getElementById(`w-${p.base}-${k}`)?.focus(); return; }
     mut(x => { const a = ensure(x, k); a[k] = { ...a[k], w, r, done: true, t: Date.now() }; x.startedAt = x.startedAt ?? Date.now(); }, 200);
@@ -185,7 +219,8 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
     <button className="link" onClick={() => mut(x => { delete x.skipped[p.base]; }, 100)}>Undo</button></div></li>;
 
   return <li className="exc">
-    <button className="exh" aria-expanded={open} onClick={() => setOpen(!open)}>
+    <button className="exh" aria-expanded={open} aria-haspopup="menu" onClick={() => { if (lp.current.fired) { lp.current.fired = false; return; } setOpen(!open); }}
+      onPointerDown={lpStart} onPointerMove={lpMove} onPointerUp={lpEnd} onPointerLeave={lpEnd} onPointerCancel={lpEnd} onContextMenu={e => { e.preventDefault(); haptic("tap"); setMenu(true); }}>
       <span><b>{ex.n}</b>{complete && <span className="donepill">done</span>}
         <span className="exmeta">{p.sets} × {ex.r[0]}–{ex.r[1]}{pg.tRpe >= 10 ? "" : ` · RPE ${pg.tRpe}`}</span></span>
       <span className="tr">{b && <span className={"pill " + b[0]}>{b[1]}</span>}</span>
@@ -210,11 +245,13 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
         <div className="collabel"><span>kg</span><span>reps</span><span>RPE</span><span /></div>
         {Array.from({ length: n }, (_, k) => {
           const L = logged[k], hasW = (L?.w ?? "") !== "", last = pg.last[k];
-          return <div key={k} className={"setrow" + (L?.done ? " done" : "")}>
+          const row = <div className={"setrow" + (L?.done ? " done" : "")}>
             <div className="meta"><span>{ex.bo && n > 1 ? (k === 0 ? "Top set" : "Back-off") : `Set ${k + 1}`}</span><span>{last ? `last ${last.w}×${last.r}` : ""}</span></div>
             <div className="ctl">
               <div className="stepper"><button aria-label={`Set ${k + 1} weight down`} onClick={() => bumpW(k, -1)}>−</button>
-                <input id={`w-${p.base}-${k}`} className={hasW ? "" : "plan"} inputMode="decimal" value={shownW(k)} placeholder="kg" aria-label={`Set ${k + 1} weight, kg`} onChange={e => setField(k, "w", clean(e.target.value))} />
+                <input id={`w-${p.base}-${k}`} className={hasW ? "" : "plan"} inputMode="decimal" value={shownW(k)} placeholder="kg" aria-label={`Set ${k + 1} weight, kg. Tap for a picker`}
+                  readOnly={typeK !== k} autoFocus={typeK === k} onClick={() => { if (typeK !== k) { haptic("tick"); setWheelK(k); } }} onBlur={() => { if (typeK === k) setTypeK(null); }}
+                  onChange={e => setField(k, "w", clean(e.target.value))} />
                 <button aria-label={`Set ${k + 1} weight up`} onClick={() => bumpW(k, 1)}>+</button></div>
               <div className="stepper"><button aria-label={`Set ${k + 1} reps down`} onClick={() => bumpR(k, -1)}>−</button>
                 <input id={`r-${p.base}-${k}`} inputMode="numeric" value={L?.r ?? ""} placeholder={pg.reps[k] || pg.repsPh} aria-label={`Set ${k + 1} reps`} onChange={e => setField(k, "r", clean(e.target.value))} />
@@ -222,6 +259,12 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
               <input className="rpe" inputMode="decimal" value={L?.rpe ?? ""} placeholder={String(pg.tRpe)} aria-label={`Set ${k + 1} RPE`} onChange={e => setField(k, "rpe", clean(e.target.value))} />
               <button className="chk" aria-label={`Log set ${k + 1}`} aria-pressed={!!L?.done} onClick={() => tick(k)}>✓</button>
             </div>
+          </div>;
+          if (!L?.done) return <div key={k}>{row}</div>;
+          return <div key={k} className="swipewrap">
+            <div className="swipebg" aria-hidden="true">Undo</div>
+            <motion.div className="swipefront" drag="x" dragDirectionLock dragConstraints={{ left: 0, right: 0 }} dragElastic={{ left: 0.7, right: 0 }}
+              onDragEnd={(_, info) => { if (info.offset.x < -70) undo(k); }} style={{ touchAction: "pan-y" }}>{row}</motion.div>
           </div>;
         })}
       </div>
@@ -246,12 +289,50 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
           <button className="link mut" disabled={i === pl.length - 1} onClick={() => { haptic("tick"); onMove(1); }}>Move down</button>
           <button className="link mut" onClick={() => { haptic("tap"); mut(x => { x.skipped = { ...x.skipped, [p.base]: true }; }, 100); }}>Skip today</button>
           {p.swappedFrom ? <button className="link mut" onClick={() => mut(x => { delete x.swaps[p.base]; }, 100)}>Back to {EX[p.swappedFrom].n}</button>
-            : p.other && <button className="link mut" onClick={() => { haptic("tap"); mut(x => { x.swaps = { ...x.swaps, [p.base]: p.other! }; }, 100); }}>Swap: {EX[p.other].n}</button>}
-          <button className="link mut" onClick={() => { st.updateProfile({ unavailable: { ...profile.unavailable, [p.id]: true } }); if (p.swappedFrom) mut(x => { delete x.swaps[p.base]; }, 100); }}>Not in my gym</button>
+            : <button className="link mut" onClick={() => setReplace("swap")}>Swap today</button>}
+          <button className="link mut" onClick={() => setReplace("gym")}>Not in my gym</button>
         </div>
       </div></Collapse>
     </Collapse>
+    {wheelK !== null && <WeightWheel title={`${ex.n} · ${ex.bo && n > 1 ? (wheelK === 0 ? "top set" : "back-off") : "set " + (wheelK + 1)}`}
+      value={parseFloat(shownW(wheelK)) || (ex.bw ? 0 : step * 8)} step={step} allowNegative={!!ex.bw}
+      onDone={v => { setField(wheelK, "w", String(v), 200); setWheelK(null); }}
+      onType={() => { const k = wheelK; setWheelK(null); setTypeK(k); }} onClose={() => setWheelK(null)} />}
+    {menu && <Modal label={ex.n} onClose={() => setMenu(false)}>
+      <h2>{ex.n}</h2>
+      <div className="menu" role="menu">
+        {p.swappedFrom ? <button role="menuitem" onClick={() => { setMenu(false); mut(x => { delete x.swaps[p.base]; }, 100); }}>Back to {EX[p.swappedFrom].n}</button>
+          : <button role="menuitem" onClick={() => { setMenu(false); setReplace("swap"); }}>Swap for today</button>}
+        <button role="menuitem" onClick={() => { setMenu(false); setReplace("gym"); }}>Not in my gym</button>
+        <button role="menuitem" disabled={i === 0} onClick={() => { setMenu(false); haptic("tick"); onMove(-1); }}>Move up</button>
+        <button role="menuitem" disabled={i === pl.length - 1} onClick={() => { setMenu(false); haptic("tick"); onMove(1); }}>Move down</button>
+        <button role="menuitem" onClick={() => { setMenu(false); haptic("tap"); mut(x => { x.skipped = { ...x.skipped, [p.base]: true }; }, 100); }}>Skip today</button>
+        <button role="menuitem" onClick={() => { setMenu(false); setOpen(true); setSettings(true); }}>Weight step and machine settings</button>
+      </div>
+    </Modal>}
+    {replace && <ReplacementSheet mode={replace} p={p} pl={pl} onPick={chooseReplacement} onClose={() => setReplace(null)} />}
   </li>;
+}
+
+/** Pick a replacement yourself: exercises for the same muscle, the app's suggestion on top. */
+function ReplacementSheet({ mode, p, pl, onPick, onClose }: { mode: "swap" | "gym"; p: PlanItem; pl: PlanItem[]; onPick: (id: string) => void; onClose: () => void }) {
+  const { profile, sessions } = useStore();
+  const used = new Set(pl.map(q => q.id));
+  const ex = p.ex;
+  const cands = Object.keys(EX).filter(id => EX[id].m === ex.m && id !== p.id && !profile.unavailable?.[id] && !used.has(id) && !(EX[id].chest && !ex.chest));
+  const suggested = (p.other && cands.includes(p.other)) ? p.other : cands.find(id => !!EX[id].c === !!ex.c) ?? cands[0];
+  const ordered = [...cands].sort((a, b) => (a === suggested ? -1 : b === suggested ? 1 : 0) || (Number(!!EX[b].c === !!ex.c) - Number(!!EX[a].c === !!ex.c)) || EX[a].n.localeCompare(EX[b].n));
+  const lastOf = (id: string) => { const h = Object.values(sessions).filter(s => (s.sets?.[id] || []).some(x => x.done)).sort((a, b) => (a.date < b.date ? 1 : -1))[0]; const x = h?.sets[id].find(y => y.done); return x ? `last ${x.w}×${x.r}` : ""; };
+  return <Modal label={mode === "swap" ? "Swap for today" : "Replace everywhere"} onClose={onClose}>
+    <div className="head"><h2>{mode === "swap" ? "Swap for today" : "Not in my gym"}</h2>
+      <p className="small muted">{mode === "swap" ? `Instead of ${ex.n}, just for this workout.` : `${ex.n} is replaced everywhere. Put it back under Program.`}</p></div>
+    {ordered.length ? <div className="menu" role="listbox">
+      {ordered.map(id => <button key={id} role="option" aria-selected={false} onClick={() => onPick(id)}>
+        <span><b>{EX[id].n}</b><br /><span className="xs muted">{EX[id].c ? "Big lift" : "Isolation"}{lastOf(id) ? " · " + lastOf(id) : ""}</span></span>
+        {id === suggested && <span className="pill up">Suggested</span>}
+      </button>)}
+    </div> : <p className="small muted">No other {ex.m.toLowerCase()} exercises available. Put one back under Program.</p>}
+  </Modal>;
 }
 
 function Summary({ s, pl, onClose }: { s: Session; pl: PlanItem[]; onClose: () => void }) {

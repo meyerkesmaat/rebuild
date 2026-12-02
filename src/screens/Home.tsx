@@ -7,7 +7,7 @@ import { DAYS, dayKey, phase, sessionPlan } from "../lib/program.ts";
 import { todoItems, type Todo } from "../lib/todo.ts";
 import { checkinDue } from "../lib/checkin.ts";
 import { BodyCard, CheckinCard, RescheduleCard, TodoBanner } from "../ui/cards.tsx";
-import { Sparkline } from "../ui/common.tsx";
+import { Sparkline, Title } from "../ui/common.tsx";
 
 export default function Home({ nav }: { nav: Nav }) {
   const st = useStore();
@@ -42,7 +42,7 @@ export default function Home({ nav }: { nav: Nav }) {
   return <>
     <header className="head">
       <span className="eyebrow">{fmt(today, { weekday: "long", day: "numeric", month: "long" })}</span>
-      <h1>{hello}</h1>
+      <Title text={hello} />
       <div className="chips">
         <span className="chip">{ph.key === "recovery" ? `Recovery · ${daysBetween(today, profile.clearance)} days to go` : ph.key === "re" ? `Re-entry · week ${ph.wk} of 3` : `${ph.name} · week ${ph.wk}${ph.deload ? " · deload" : ""}`}</span>
         {profile.mt && (dk === "mt" || new Date().getDay() === 2) && <span className="chip warn">Muay Thai today</span>}
