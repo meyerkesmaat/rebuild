@@ -73,6 +73,8 @@ export interface BodyEntry {
   pOk?: boolean;
   tags?: string[];
   waist?: number;
+  /** Where the weight came from when it wasn't typed in, e.g. "fitbit". */
+  src?: string;
   updated?: number;
 }
 

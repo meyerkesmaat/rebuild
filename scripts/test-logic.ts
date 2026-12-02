@@ -104,3 +104,17 @@ t("reminders fire only when something is open", () => {
   assert.equal(reminderMessage("checkin", ctx({ body }), { [date]: { id: date } as never }, date), null);
 });
 console.log(`\n${n} checks passed`);
+// Google Health parsing, against the response shapes in Google's docs (aggregate-data, reference).
+import { dateOf, firstNumber, rhrDelta, sleepScore, fmtSleep } from "../src/lib/ghParse.ts";
+t("google health parsing", () => {
+  assert.equal(dateOf({ date: { year: 2026, month: 2, day: 6 } }), "2026-02-06");      // civilStartTime in dailyRollUp
+  assert.equal(dateOf({ year: 2026, month: 12, day: 1 }), "2026-12-01");               // dailyRestingHeartRate.date
+  assert.equal(dateOf("2026-03-04T07:12:00"), "2026-03-04");                           // civil time as string
+  assert.equal(firstNumber({ countSum: "3822" }), 3822);                               // steps rollup
+  assert.equal(firstNumber({ kcalSum: 412.5 }), 412.5);                                // calories rollup (name undocumented)
+  assert.equal(sleepScore(407), 3); assert.equal(fmtSleep(407), "6h 47m");
+  const days: Record<string, { rhr?: number }> = {}; for (let i = 1; i <= 7; i++) days[addDays("2026-12-08", -i)] = { rhr: 56 };
+  days["2026-12-08"] = { rhr: 62 };
+  assert.equal(rhrDelta({ days, syncedAt: 0 }, "2026-12-08"), 6);
+});
+console.log(`${n} checks passed (incl. Google Health parsing)`);

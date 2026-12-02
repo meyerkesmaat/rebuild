@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { isNative } from "./lib/native.ts";
 import { setStatusBar } from "./lib/nativeInit.ts";
 import { syncLocalReminders } from "./lib/localReminders.ts";
+import { useHealth } from "./lib/useHealth.ts";
 import { isLocalMode, useStore } from "./lib/store.tsx";
 import { EASE, haptic } from "./ui/motion.tsx";
 import { Skeleton } from "./ui/common.tsx";
@@ -52,6 +53,13 @@ export default function App() {
       apply(); mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
     }
   }, [st.profile.theme]);
+
+  // iPhone app: Fitbit weigh-ins fill days you haven't weighed in yourself.
+  const health = useHealth(), { body, updateBody } = st;
+  useEffect(() => {
+    if (!health.data || !st.loaded) return;
+    for (const [d, v] of Object.entries(health.data.days)) if (v.weightKg && !body[d]?.w) updateBody(d, x => ({ ...x, w: v.weightKg, src: "fitbit" }), 500);
+  }, [health.data, st.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // iPhone app: keep the on-device reminders in line with what's still open today.
   const { ctx, checkins } = st;

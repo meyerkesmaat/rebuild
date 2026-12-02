@@ -5,7 +5,9 @@ import { buildStart } from "../lib/program.ts";
 import { calorieAdvice, lastWaist, protHit, streak, targetBW, targetRate, trendMap, verdictAt, weighCount } from "../lib/body.ts";
 import { compressImage } from "../lib/image.ts";
 import type { PhotoMeta } from "../lib/types.ts";
-import { clean, LineChart, Modal, Seg, Title } from "../ui/common.tsx";
+import { clean, LineChart, Modal, Seg, Sparkline, Title } from "../ui/common.tsx";
+import { useHealth } from "../lib/useHealth.ts";
+import { fmtSleep, type GhDay } from "../lib/googleHealth.ts";
 
 const VCOPY = {
   hold: { ok: "Holding steady.", fast: "Gaining. Eat ~150 kcal less a day.", slow: "Losing. Eat ~150 kcal more a day." },
@@ -83,6 +85,8 @@ export default function Body() {
     </section>
     {msg && <p className="status" role="status">{msg}</p>}
 
+    <Activity />
+
     <Photos />
 
     {Object.keys(checkins).length > 0 && <section className="card"><h2>Check-in history</h2>
@@ -140,5 +144,27 @@ function Photos() {
     {pair.length === 1 && <div className="row"><span className="small muted">1 selected. Pick one more, or</span><button className="link mut" onClick={() => setConfirm(pair[0].id)}>delete it</button></div>}
     {confirm && pair.length === 1 && <div className="card flat"><p className="small">Delete this photo for good? It can't be undone.</p>
       <div className="row start"><button className="btn danger sm" onClick={async () => { await st.deletePhoto(confirm); setConfirm(null); setSel([]); }}>Delete</button><button className="btn ghost sm" onClick={() => setConfirm(null)}>Keep it</button></div></div>}
+  </section>;
+}
+
+/** Fitbit data via Google Health: today against your 7-day average. Only shown in the iPhone app once connected. */
+function Activity() {
+  const { data } = useHealth();
+  const { today } = useStore();
+  if (!data || !Object.keys(data.days).length) return null;
+  const last7 = Array.from({ length: 7 }, (_, i) => data.days[addDays(today, -i)] ?? {});
+  const avg = (f: (d: GhDay) => number | undefined) => { const v = last7.map(f).filter((x): x is number => x != null && x > 0); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+  const t = data.days[today] ?? {}, y = data.days[addDays(today, -1)] ?? {};
+  const steps14 = Array.from({ length: 14 }, (_, i) => data.days[addDays(today, i - 13)]?.steps ?? 0);
+  const cell = (label: string, now: string, a: string | null) => <div className="stat"><b>{now}</b><span>{label}{a ? ` · avg ${a}` : ""}</span></div>;
+  return <section className="card">
+    <div className="row"><h2>Activity</h2><span className="xs muted">Fitbit</span></div>
+    <div className="grid2">
+      {cell("steps today", t.steps != null ? t.steps.toLocaleString("en-GB") : "–", avg(d => d.steps)?.toLocaleString("en-GB") ?? null)}
+      {cell("active kcal", t.kcal != null ? String(t.kcal) : "–", avg(d => d.kcal)?.toString() ?? null)}
+      {cell("sleep last night", (t.sleepMin ?? y.sleepMin) ? fmtSleep((t.sleepMin ?? y.sleepMin)!) : "–", avg(d => d.sleepMin) ? fmtSleep(avg(d => d.sleepMin)!) : null)}
+      {cell("resting HR", t.rhr ? `${t.rhr} bpm` : "–", avg(d => d.rhr)?.toString() ?? null)}
+    </div>
+    <div className="row"><span className="xs muted">Steps, 14 days</span><Sparkline pts={steps14} label="Steps over the last 14 days" /></div>
   </section>;
 }

@@ -3,6 +3,7 @@ import { signOut } from "firebase/auth";
 import { auth } from "../lib/firebase.ts";
 import { isLocalMode, useStore } from "../lib/store.tsx";
 import { RemindersCard } from "../ui/reminders.tsx";
+import { FitbitCard } from "../ui/fitbit.tsx";
 import { addDays, fmt, monday, WD } from "../lib/dates.ts";
 import { buildStart, DAYS, EX, phase, SCHEDULE } from "../lib/program.ts";
 import { backupJson, bodyCsv, download, setsCsv } from "../lib/export.ts";
@@ -69,6 +70,7 @@ export default function Program() {
     </section>
 
     {!isLocalMode() && <RemindersCard />}
+    {!isLocalMode() && <FitbitCard />}
 
     <Expand title="How weights are set"><ul className="plain small">
       <li>Big lifts: a heavy top set, then a back-off set about 10% lighter. Other exercises: 1–2 sets at the same weight. All prefilled for you.</li>

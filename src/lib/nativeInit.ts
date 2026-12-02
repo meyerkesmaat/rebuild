@@ -4,6 +4,7 @@ import { LocalNotifications } from "@capacitor/local-notifications";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { initUpdater } from "./updater.ts";
+import { handleRedirect, sync } from "./googleHealth.ts";
 
 export async function initNative() {
   // Tapping a reminder opens the right screen.
@@ -12,7 +13,10 @@ export async function initNative() {
     if (url) location.hash = url.replace(/^#/, "");
   });
   // Coming back to the app: tell screens to refresh "today" and reminders.
-  App.addListener("resume", () => window.dispatchEvent(new Event("rebuild:resume")));
+  App.addListener("resume", () => { window.dispatchEvent(new Event("rebuild:resume")); sync().catch(() => {}); });
+  // Google sign-in (Fitbit data) comes back to the app through its URL scheme.
+  App.addListener("appUrlOpen", e => { handleRedirect(e.url).catch(() => {}); });
+  sync().catch(() => {});
   setTimeout(() => SplashScreen.hide().catch(() => {}), 150);
   initUpdater();
 }

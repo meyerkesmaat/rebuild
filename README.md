@@ -104,6 +104,23 @@ A free Apple ID allows 3 sideloaded apps at once (SideStore counts as one) and d
 - **Normal changes** (screens, logic, design) are pushed to GitHub, and the iPhone app downloads them at start and applies them on the next launch. Nothing to do.
 - **Native changes** (new plugins, iOS settings) bump `NATIVE_API` in `src/lib/updater.ts`. Then on the Mac: `git pull`, `npm install`, `npm run ios:ipa`, and install the new Rebuild.ipa through SideStore.
 
+## 5. Fitbit data (iPhone app, via Google Health)
+
+The Fitbit Web API was shut down in November 2026; its successor is the [Google Health API](https://developers.google.com/health). The iPhone app reads sleep, steps, active calories, resting heart rate and Fitbit-scale weigh-ins (last 14 days, synced at start and when you come back to the app). Sign-in runs in the system browser with PKCE; tokens and the client ID stay on the phone.
+
+**One-time setup in Google Cloud (about 10 minutes, with your own Google account):**
+1. Make sure your Fitbit data shows up in the **Google Health** app on your phone, signed in with the same Google account. The API refuses accounts that were never linked there.
+2. Go to https://console.cloud.google.com, create a project (e.g. "Rebuild").
+3. Enable the API: https://console.developers.google.com/apis/library/health.googleapis.com → **Enable**.
+4. **Google Auth Platform → Branding**: app name "Rebuild", your email as support and developer contact. **Audience**: User type **External**; add your own Google address under **Test users**.
+5. **Data Access → Add or remove scopes**: search "Google Health API" and add `googlehealth.sleep.readonly`, `googlehealth.activity_and_fitness.readonly` and `googlehealth.health_metrics_and_measurements.readonly`.
+6. **Clients → Create client → Application type: iOS**, bundle ID `nl.meyerkesmaat.rebuild`. Copy the **client ID** (ends in `.apps.googleusercontent.com`).
+7. In the iPhone app: **Program → Fitbit**, paste the client ID, tap **Connect with Google**.
+
+**Staying signed in:** while the app is in *Testing* (Audience page), Google ends the sign-in after 7 days. For a personal app you can press **Publish app** on the Audience page: unverified apps may have up to 100 users, and you then see an "unverified app" warning once when connecting, but the sign-in no longer expires weekly.
+
+If Google answers that a client secret is required, create a **Web application** client instead, add `https://meyerkesmaat.github.io/rebuild/oauth.html` under *Authorized redirect URIs*, and paste its ID and secret in the app (Program → Fitbit → Advanced). The secret is stored only on the phone; that page just hands the sign-in result back to the app.
+
 ## Project layout
 
 ```

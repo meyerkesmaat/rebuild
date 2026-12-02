@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { Nav } from "../App.tsx";
 import { emptySession, sid, useStore } from "../lib/store.tsx";
-import { addDays, daysBetween, fmt, monday, parse, WD } from "../lib/dates.ts";
+import { addDays, daysBetween, fmt, monday, parse, todayIso, WD } from "../lib/dates.ts";
 import { coachNotes, coachShort, DAYS, dayKey, EX, phase, r1, sessionPlan, stepFor, targetRir, techText, warmupText, type Exercise, type PlanItem } from "../lib/program.ts";
 import { plan, sessionPRs, sessionVolume, type Badge, type Plan } from "../lib/progression.ts";
 import type { Session } from "../lib/types.ts";
@@ -11,6 +11,8 @@ import { RescheduleCard } from "../ui/cards.tsx";
 import { Collapse, CountUp, haptic, roll } from "../ui/motion.tsx";
 import { motion } from "framer-motion";
 import { WeightWheel } from "../ui/wheel.tsx";
+import { useHealth } from "../lib/useHealth.ts";
+import { fmtSleep, rhrDelta, sleepScore } from "../lib/googleHealth.ts";
 
 const BADGE: Record<Badge, [string, string]> = { up: ["up", "↑ weight up"], down: ["warn", "↓ lighter"], hold: ["", "same weight"], deload: ["warn", "deload"], cap: ["warn", "capped"], new: ["", "first time"], flag: ["bad", "easier"] };
 /** The one line that matters per exercise: what to lift today. Details live behind "Why?". */
@@ -154,11 +156,14 @@ function WeekStrip({ date, setDate }: { date: string; setDate: (d: string) => vo
 }
 
 function CheckinPrompt({ onDone }: { onDone: (c: { sleep: number; soreness: number; energy: number }, light: boolean) => void }) {
-  const [sleep, setSleep] = useState<number>(), [sore, setSore] = useState<number>(), [energy, setEnergy] = useState<number>();
+  // Fitbit (via Google Health) fills in last night's sleep and flags a raised resting heart rate.
+  const { data: gh } = useHealth(), t = todayIso(), fb = gh?.days[t], dRhr = rhrDelta(gh, t);
+  const [sleep, setSleep] = useState<number | undefined>(fb?.sleepMin ? sleepScore(fb.sleepMin) : undefined), [sore, setSore] = useState<number>(), [energy, setEnergy] = useState<number>();
   const ready = sleep && sore && energy;
-  const low = ready && (sleep! <= 2 || energy! <= 2 || sore! >= 4 || sleep! + energy! - sore! <= 2);
+  const low = ready && (sleep! <= 2 || energy! <= 2 || sore! >= 4 || sleep! + energy! - sore! <= 2 || (dRhr != null && dRhr >= 5));
   return <section className="card">
     <div className="row"><h2>How do you feel?</h2><button className="link mut" onClick={() => onDone({ sleep: 0, soreness: 0, energy: 0 }, false)}>Skip</button></div>
+    {(fb?.sleepMin || fb?.rhr) && <p className="xs muted">Fitbit: {fb.sleepMin ? `${fmtSleep(fb.sleepMin)} sleep` : ""}{fb.sleepMin && fb.rhr ? " · " : ""}{fb.rhr ? `resting HR ${fb.rhr}${dRhr ? ` (${dRhr > 0 ? "+" : ""}${dRhr})` : ""}` : ""}</p>}
     <span className="small"><b>Sleep</b></span><Rate value={sleep} onChange={setSleep} label="Sleep, 1 bad to 5 great" />
     <span className="small"><b>Soreness</b></span><Rate value={sore} onChange={setSore} label="Soreness, 1 none to 5 very sore" />
     <span className="small"><b>Energy</b></span><Rate value={energy} onChange={setEnergy} label="Energy, 1 drained to 5 fired up" />
