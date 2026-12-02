@@ -9,6 +9,7 @@ import { buildStart, DAYS, EX, phase, SCHEDULE } from "../lib/program.ts";
 import { backupJson, bodyCsv, download, setsCsv } from "../lib/export.ts";
 import type { Theme } from "../lib/types.ts";
 import { clean, Expand, Seg, Switch, Title } from "../ui/common.tsx";
+import { NumInput } from "../ui/numpad.tsx";
 import { haptic, hapticsOn, hapticsSupported, setHapticsOn } from "../ui/motion.tsx";
 
 export default function Program() {
@@ -58,7 +59,7 @@ export default function Program() {
         <label className="field">Cleared to train from<input type="date" value={c} onChange={e => e.target.value && st.updateProfile({ clearance: e.target.value })} /></label>
         <label className="field">Surgery date<input type="date" value={profile.surgeryDate ?? ""} onChange={e => st.updateProfile({ surgeryDate: e.target.value || null })} /></label>
       </div>
-      <div className="row start"><label className="field" style={{ flex: 1 }}>Weight to hold until {d(buildStart(profile))}, kg<input inputMode="decimal" value={hold} onChange={e => setHold(e.target.value)} /></label>
+      <div className="row start"><label className="field" style={{ flex: 1 }}>Weight to hold until {d(buildStart(profile))}, kg<NumInput decimal unit="kg" value={hold} title="Weight to hold" onChange={setHold} /></label>
         <button className="btn ghost sm" style={{ alignSelf: "flex-end" }} onClick={() => { const v = parseFloat(clean(hold)); if (!(v > 30 && v < 250)) { setMsg("Enter a weight in kg."); return; } st.updateProfile({ holdKg: Math.round(v * 10) / 10 }); setMsg("Saved."); }}>Save</button></div>
       {msg && <p className="small" role="status">{msg}</p>}
       <div className="stack"><b>Not in my gym</b>

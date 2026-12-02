@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { motion, useDragControls } from "framer-motion";
+import { createPortal } from "react-dom";
 import { Collapse, haptic } from "./motion.tsx";
 import { fmt, iso, parse } from "../lib/dates.ts";
+import { SyncDot } from "./sync.tsx";
 
 /** Renders app-authored text that contains <b> tags. Never pass user input here. */
 export const Rich = ({ html, className }: { html: string; className?: string }) => <div className={className} dangerouslySetInnerHTML={{ __html: html }} />;
@@ -28,7 +30,8 @@ export function Modal({ children, onClose, label }: { children: ReactNode; onClo
   const drag = useDragControls();
   const close = () => setClosing(true);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setClosing(true); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);
-  return <motion.div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={e => { if (e.target === e.currentTarget) close(); }}
+  // Rendered at the top of the page, so cards with transforms or clipping around it can never cover or cut it off.
+  return createPortal(<motion.div className="modal" role="dialog" aria-modal="true" aria-label={label} onClick={e => { if (e.target === e.currentTarget) close(); }}
     initial={{ backgroundColor: "rgba(10,20,14,0)" }} animate={{ backgroundColor: closing ? "rgba(10,20,14,0)" : "rgba(10,20,14,0.45)" }} transition={{ duration: 0.22 }}>
     <motion.div className="sheet" initial={{ y: "100%" }} animate={{ y: closing ? "110%" : 0 }} transition={closing ? { duration: 0.22, ease: [0.4, 0, 1, 1] } : { type: "spring", stiffness: 420, damping: 40 }}
       drag="y" dragControls={drag} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
@@ -37,7 +40,7 @@ export function Modal({ children, onClose, label }: { children: ReactNode; onClo
       <div className="grabzone" onPointerDown={e => drag.start(e)} aria-hidden="true"><div className="grab" /></div>
       {children}
     </motion.div>
-  </motion.div>;
+  </motion.div>, document.body);
 }
 
 /** Placeholder layout shown while your data loads. */
@@ -129,6 +132,6 @@ export function Title({ text, extra }: { text: string; extra?: ReactNode }) {
   }, []);
   return <>
     <div className={"topbar" + (compact ? " show" : "")} aria-hidden="true"><span>{text}</span></div>
-    <h1 ref={ref} className="largetitle">{text}{extra && <> {extra}</>}</h1>
+    <div className="titlerow"><h1 ref={ref} className="largetitle">{text}{extra && <> {extra}</>}</h1><SyncDot /></div>
   </>;
 }

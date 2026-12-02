@@ -2,8 +2,10 @@ import { useRef, useState } from "react";
 import type { Nav } from "../App.tsx";
 import { emptySession, sid, useStore } from "../lib/store.tsx";
 import { addDays, daysBetween, fmt, monday, parse, todayIso, WD } from "../lib/dates.ts";
-import { coachNotes, coachShort, DAYS, dayKey, EX, phase, r1, sessionPlan, stepFor, targetRir, techText, warmupText, type Exercise, type PlanItem } from "../lib/program.ts";
-import { plan, sessionPRs, sessionVolume, type Badge, type Plan } from "../lib/progression.ts";
+import { coachNotes, coachShort, DAYS, dayKey, estMinutes, EX, phase, r1, SHORT_MIN, sessionPlan, stepFor, targetRir, techText, thaiDay, warmupText, type Exercise, type PlanItem } from "../lib/program.ts";
+import { CUES } from "../lib/cues.ts";
+import { ThaiLog } from "../ui/cards.tsx";
+import { goodSet, history, plan, sessionPRs, sessionVolume, stalled, type Badge, type Plan } from "../lib/progression.ts";
 import type { Session } from "../lib/types.ts";
 import { useTimer } from "../ui/timer.tsx";
 import { clean, Confetti, Modal, Rate, Rich, Title } from "../ui/common.tsx";
@@ -11,6 +13,7 @@ import { RescheduleCard } from "../ui/cards.tsx";
 import { Collapse, CountUp, haptic, roll } from "../ui/motion.tsx";
 import { motion } from "framer-motion";
 import { WeightWheel } from "../ui/wheel.tsx";
+import { NumInput, NumPad } from "../ui/numpad.tsx";
 import { useHealth } from "../lib/useHealth.ts";
 import { fmtSleep, rhrDelta, sleepScore } from "../lib/googleHealth.ts";
 
@@ -85,12 +88,13 @@ function WorkoutDay({ nav }: { nav: Nav }) {
       : dk === "skipped" ? ["Skipped", "You chose to skip this workout. No problem: the program carries on."]
       : ["Rest day", "Recover: eat your protein, walk, sleep 8 hours."];
     return <>{strip}{date === today && <RescheduleCard />}
-      <header className="head"><span className="eyebrow">{fmt(date, { weekday: "long", day: "numeric", month: "short" })}</span><Title text={t[0]} /><p className="muted">{t[1]}</p></header></>;
+      <header className="head"><span className="eyebrow">{fmt(date, { weekday: "long", day: "numeric", month: "short" })}</span><Title text={t[0]} /><p className="muted">{t[1]}</p></header>
+      {thaiDay(profile, date) && date <= today && <ThaiLog date={date} />}</>;
   }
 
   const pl = sessionPlan(profile, date, dk, s), active = pl.filter(p => !p.skipped);
   const total = active.reduce((a, p) => a + p.sets, 0), done = active.reduce((a, p) => a + Math.min(p.sets, doneCount(s, p.id)), 0);
-  const mins = Math.round(active.reduce((a, p) => a + p.sets * (p.ex.rest + 45), 0) / 60) + active.length * 2;
+  const mins = estMinutes(active), fullMins = estMinutes(sessionPlan(profile, date, dk, s ? { ...s, short: false } : s).filter(p => !p.skipped));
   const rpes = [...new Set(active.map(p => 10 - targetRir(p.ex, ph)))].sort();
   const firstOpen = active.findIndex(p => doneCount(s, p.id) < p.sets);
   const isOpen = (p: PlanItem) => open[p.base] ?? (!p.skipped && active[firstOpen]?.base === p.base);
@@ -111,6 +115,9 @@ function WorkoutDay({ nav }: { nav: Nav }) {
       <div className="muted">{day.focus}</div>
       <div className="chips">
         <span className="chip">~{mins} min</span>
+        {!s?.finishedAt && (s?.short
+          ? <button className="chip warn" onClick={() => { haptic("tap"); mut(x => { delete x.short; }, 100); }}>Short session · undo</button>
+          : fullMins > SHORT_MIN + 5 && <button className="chip" onClick={() => { haptic("tap"); mut(x => { x.short = true; }, 100); }}>Only {SHORT_MIN} min?</button>)}
         <span className="chip">{rpes.length === 1 && rpes[0] >= 10 ? "To failure" : "RPE " + rpes.join("–")}</span>
         {s?.light && <span className="chip warn">Light day</span>}
         {profile.mt && parse(date).getDay() === 2 && <span className="chip warn">Muay Thai tonight</span>}
@@ -158,12 +165,14 @@ function WeekStrip({ date, setDate }: { date: string; setDate: (d: string) => vo
 function CheckinPrompt({ onDone }: { onDone: (c: { sleep: number; soreness: number; energy: number }, light: boolean) => void }) {
   // Fitbit (via Google Health) fills in last night's sleep and flags a raised resting heart rate.
   const { data: gh } = useHealth(), t = todayIso(), fb = gh?.days[t], dRhr = rhrDelta(gh, t);
+  const { body } = useStore(), hardThai = body[addDays(t, -1)]?.thai === "hard";
   const [sleep, setSleep] = useState<number | undefined>(fb?.sleepMin ? sleepScore(fb.sleepMin) : undefined), [sore, setSore] = useState<number>(), [energy, setEnergy] = useState<number>();
   const ready = sleep && sore && energy;
-  const low = ready && (sleep! <= 2 || energy! <= 2 || sore! >= 4 || sleep! + energy! - sore! <= 2 || (dRhr != null && dRhr >= 5));
+  const low = ready && (sleep! <= 2 || energy! <= 2 || sore! >= 4 || sleep! + energy! - sore! <= 2 || (dRhr != null && dRhr >= 5) || (hardThai && (sleep! <= 3 || energy! <= 3 || sore! >= 3)));
   return <section className="card">
     <div className="row"><h2>How do you feel?</h2><button className="link mut" onClick={() => onDone({ sleep: 0, soreness: 0, energy: 0 }, false)}>Skip</button></div>
     {(fb?.sleepMin || fb?.rhr) && <p className="xs muted">Fitbit: {fb.sleepMin ? `${fmtSleep(fb.sleepMin)} sleep` : ""}{fb.sleepMin && fb.rhr ? " · " : ""}{fb.rhr ? `resting HR ${fb.rhr}${dRhr ? ` (${dRhr > 0 ? "+" : ""}${dRhr})` : ""}` : ""}</p>}
+    {hardThai && <p className="xs muted">Hard Muay Thai last night: counts toward a lighter day.</p>}
     <span className="small"><b>Sleep</b></span><Rate value={sleep} onChange={setSleep} label="Sleep, 1 bad to 5 great" />
     <span className="small"><b>Soreness</b></span><Rate value={sore} onChange={setSore} label="Soreness, 1 none to 5 very sore" />
     <span className="small"><b>Energy</b></span><Rate value={energy} onChange={setEnergy} label="Energy, 1 drained to 5 fired up" />
@@ -193,9 +202,12 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
   const setField = (k: number, f: "w" | "r" | "rpe", v: string, delay = 700) => mut(x => { ensure(x, k)[k][f] = v; }, delay);
   const bumpW = (k: number, d: 1 | -1) => { const cur = parseFloat(shownW(k)) || 0; setField(k, "w", String(r1(cur + d * step)), 400); roll(`w-${p.base}-${k}`, d); haptic("tick"); };
   const bumpR = (k: number, d: 1 | -1) => { const cur = parseInt(logged[k]?.r || pg.reps[k] || String(ex.r[0]), 10) || 0; setField(k, "r", String(Math.max(0, cur + d)), 400); roll(`r-${p.base}-${k}`, d); haptic("tick"); };
-  const [why, setWhy] = useState(false);
+  const [why, setWhy] = useState(false), [how, setHow] = useState(false);
+  const cues = CUES[p.id], stuck = ph.key === "build" && !ph.deload && !logged.some(x => x.w !== "") ? stalled(st.ctx, p.id, date) : null;
+  const resetLighter = () => { haptic("tap"); mut(x => { for (let k = 0; k < p.sets; k++) { const w = parseFloat(planW(k)); if (w > 0) ensure(x, k)[k].w = String(r1(Math.max(step, Math.round((w * 0.9) / step) * step))); } }, 100); };
   const head = headline(pg, ex, p.sets);
   const [wheelK, setWheelK] = useState<number | null>(null), [typeK, setTypeK] = useState<number | null>(null);
+  const setTitle = (k: number) => `${ex.n} · ${ex.bo && n > 1 ? (k === 0 ? "top set" : "back-off") : "set " + (k + 1)}`;
   const [menu, setMenu] = useState(false), [replace, setReplace] = useState<null | "swap" | "gym">(null);
   const undo = (k: number) => { haptic("tap"); mut(x => { ensure(x, k)[k].done = false; }, 200); };
   // long-press on the exercise header opens a quick menu
@@ -213,15 +225,15 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
     const L = logged[k];
     if (L?.done) { undo(k); return; }
     const w = clean(shownW(k)), r = clean(L?.r || pg.reps[k] || String(ex.r[1]));
-    if (w === "") { document.getElementById(`w-${p.base}-${k}`)?.focus(); return; }
+    if (w === "") { haptic("tick"); setWheelK(k); return; }
     mut(x => { const a = ensure(x, k); a[k] = { ...a[k], w, r, done: true, t: Date.now() }; x.startedAt = x.startedAt ?? Date.now(); }, 200);
     haptic("success");
     timer.start(ex.rest, ex.n);
     if (dn + 1 >= p.sets) onComplete();
   };
 
-  if (p.skipped) return <li className="exc skipped"><div className="row"><span><b>{ex.n}</b> <span className="muted small">· skipped</span></span>
-    <button className="link" onClick={() => mut(x => { delete x.skipped[p.base]; }, 100)}>Undo</button></div></li>;
+  if (p.skipped) return <li className="exc skipped"><div className="row"><span><b>{ex.n}</b> <span className="muted small">· {p.dropped ? "dropped for time" : "skipped"}</span></span>
+    {!p.dropped && <button className="link" onClick={() => mut(x => { delete x.skipped[p.base]; }, 100)}>Undo</button>}</div></li>;
 
   return <li className="exc">
     <button className="exh" aria-expanded={open} aria-haspopup="menu" onClick={() => { if (lp.current.fired) { lp.current.fired = false; return; } setOpen(!open); }}
@@ -233,8 +245,17 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
     <Collapse open={open}>
       <div className={"target" + (pg.caution ? " cap" : "")}>
         <Rich html={head} />
-        <button className="link mut" aria-expanded={why} onClick={() => setWhy(!why)}>{why ? "Hide" : "Why?"}</button>
+        <span className="row" style={{ gap: 12, flexWrap: "nowrap" }}>
+          {cues && <button className="link mut" aria-expanded={how} onClick={() => { setHow(!how); if (!how) setWhy(false); }}>{how ? "Hide" : "How?"}</button>}
+          <button className="link mut" aria-expanded={why} onClick={() => { setWhy(!why); if (!why) setHow(false); }}>{why ? "Hide" : "Why?"}</button>
+        </span>
       </div>
+      {cues && <Collapse open={how}><ul className="cues">{cues.map(c => <li key={c}>{c}</li>)}</ul></Collapse>}
+      {stuck && <div className="stall">
+        <span className="small"><b>Stuck for {stuck} sessions.</b> {p.other ? `Switch to ${EX[p.other].n} for a fresh stimulus, or reset 10% lighter and build back up.` : "Reset 10% lighter and build back up; you'll pass this weight within a few weeks."}</span>
+        <span className="row start" style={{ gap: 14 }}><button className="link" onClick={resetLighter}>Reset 10% lighter</button>
+          <button className="link mut" onClick={() => setReplace("swap")}>{p.other ? "Swap today" : "Try another exercise"}</button></span>
+      </div>}
       <Collapse open={why}>
         <Rich className="small muted" html={pg.text} />
         {tech && <p className="small muted"><b>Last set:</b> {tech}</p>}
@@ -254,14 +275,13 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
             <div className="meta"><span>{ex.bo && n > 1 ? (k === 0 ? "Top set" : "Back-off") : `Set ${k + 1}`}</span><span>{last ? `last ${last.w}×${last.r}` : ""}</span></div>
             <div className="ctl">
               <div className="stepper"><button aria-label={`Set ${k + 1} weight down`} onClick={() => bumpW(k, -1)}>−</button>
-                <input id={`w-${p.base}-${k}`} className={hasW ? "" : "plan"} inputMode="decimal" value={shownW(k)} placeholder="kg" aria-label={`Set ${k + 1} weight, kg. Tap for a picker`}
-                  readOnly={typeK !== k} autoFocus={typeK === k} onClick={() => { if (typeK !== k) { haptic("tick"); setWheelK(k); } }} onBlur={() => { if (typeK === k) setTypeK(null); }}
-                  onChange={e => setField(k, "w", clean(e.target.value))} />
+                <input id={`w-${p.base}-${k}`} className={hasW ? "" : "plan"} inputMode="none" value={shownW(k)} placeholder="kg" aria-label={`Set ${k + 1} weight, kg. Tap for a picker`}
+                  readOnly onClick={() => { haptic("tick"); setWheelK(k); }} />
                 <button aria-label={`Set ${k + 1} weight up`} onClick={() => bumpW(k, 1)}>+</button></div>
               <div className="stepper"><button aria-label={`Set ${k + 1} reps down`} onClick={() => bumpR(k, -1)}>−</button>
-                <input id={`r-${p.base}-${k}`} inputMode="numeric" value={L?.r ?? ""} placeholder={pg.reps[k] || pg.repsPh} aria-label={`Set ${k + 1} reps`} onChange={e => setField(k, "r", clean(e.target.value))} />
+                <NumInput id={`r-${p.base}-${k}`} value={L?.r ?? ""} placeholder={pg.reps[k] || pg.repsPh} title={`${ex.n} · reps`} label={`Set ${k + 1} reps`} onChange={v => setField(k, "r", clean(v), 200)} />
                 <button aria-label={`Set ${k + 1} reps up`} onClick={() => bumpR(k, 1)}>+</button></div>
-              <input className="rpe" inputMode="decimal" value={L?.rpe ?? ""} placeholder={String(pg.tRpe)} aria-label={`Set ${k + 1} RPE`} onChange={e => setField(k, "rpe", clean(e.target.value))} />
+              <NumInput className="rpe" decimal value={L?.rpe ?? ""} placeholder={String(pg.tRpe)} title={`RPE · 10 = failure`} label={`Set ${k + 1} RPE`} onChange={v => setField(k, "rpe", clean(v), 200)} />
               <button className="chk" aria-label={`Log set ${k + 1}`} aria-pressed={!!L?.done} onClick={() => tick(k)}>✓</button>
             </div>
           </div>;
@@ -299,7 +319,8 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
         </div>
       </div></Collapse>
     </Collapse>
-    {wheelK !== null && <WeightWheel title={`${ex.n} · ${ex.bo && n > 1 ? (wheelK === 0 ? "top set" : "back-off") : "set " + (wheelK + 1)}`}
+    {typeK !== null && <NumPad title={setTitle(typeK)} unit="kg" decimal negative={!!ex.bw} value={shownW(typeK)} onDone={v => { setField(typeK, "w", clean(v), 200); setTypeK(null); }} onClose={() => setTypeK(null)} />}
+    {wheelK !== null && <WeightWheel title={setTitle(wheelK)}
       value={parseFloat(shownW(wheelK)) || (ex.bw ? 0 : step * 8)} step={step} allowNegative={!!ex.bw}
       onDone={v => { setField(wheelK, "w", String(v), 200); setWheelK(null); }}
       onType={() => { const k = wheelK; setWheelK(null); setTypeK(k); }} onClose={() => setWheelK(null)} />}
@@ -347,6 +368,14 @@ function Summary({ s, pl, onClose }: { s: Session; pl: PlanItem[]; onClose: () =
   const pvol = prev ? sessionVolume(prev) : 0;
   const mins = s.startedAt && s.finishedAt ? Math.max(1, Math.round((s.finishedAt - s.startedAt) / 60000)) : null;
   const setsDone = pl.reduce((a, p) => a + Math.min(p.sets, doneCount(s, p.id)), 0), setsPlan = pl.reduce((a, p) => a + p.sets, 0);
+  // Top set per exercise, next to the last time you did it.
+  const top = (x: Session, id: string) => (x.sets[id] || []).filter(goodSet)[0];
+  const rows = pl.flatMap(p => {
+    const a = top(s, p.id); if (!a) return [];
+    const h = history(sessions, p.id, s.date)[0], b = h && top(h, p.id);
+    const e = (y: { w: string; r: string }) => Math.max(+y.w, 1) * (1 + +y.r / 30);
+    return [{ id: p.id, now: `${a.w}×${a.r}`, prev: b ? `${b.w}×${b.r}` : null, up: !!b && e(a) > e(b) + 0.01, down: !!b && e(a) < e(b) - 0.01 }];
+  });
   return <Modal label="Workout summary" onClose={onClose}>
     {prs.length > 0 && <Confetti />}
     <div className="head"><span className="eyebrow">{DAYS[s.day]?.name} · {fmt(s.date)}</span><h1>{prs.length ? "New records!" : "Workout done"}</h1></div>
@@ -357,6 +386,8 @@ function Summary({ s, pl, onClose }: { s: Session; pl: PlanItem[]; onClose: () =
     </div>
     {prev && <p className="small">Compared with {fmt(prev.date)}: volume <b>{vol >= pvol ? "+" : ""}{pvol ? Math.round(((vol - pvol) / pvol) * 100) : 0}%</b>.</p>}
     {prs.map((r, i) => <motion.div className="pr" key={r.id} initial={{ opacity: 0, y: 12, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ delay: 0.5 + i * 0.15, duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}><span className="pill ok">PR</span><span><b>{EX[r.id]?.n}</b><br /><span className="small">{r.kind === "weight" ? `Heaviest ever: ${r.value} kg (${r.set})` : `Best estimated 1RM: ${r.value} kg (${r.set})`}</span></span></motion.div>)}
+    {rows.length > 0 && <div className="sumlist">{rows.map(r => <div key={r.id} className="row small">
+      <span>{EX[r.id]?.n}</span><span className="tr"><b>{r.now}</b>{r.prev && <span className={"muted" + (r.up ? " upc" : "")}> {r.up ? "↑" : r.down ? "↓" : "="} {r.prev}</span>}</span></div>)}</div>}
     {!prs.length && <p className="small muted">No records this time. Consistency is what builds muscle; the records follow.</p>}
     <button className="btn block" onClick={onClose}>Close</button>
   </Modal>;

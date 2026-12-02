@@ -60,6 +60,8 @@ export interface Session {
   skipped: Record<string, boolean>;
   checkin?: Checkin;
   light?: boolean;
+  /** "Short on time": the least important exercises are dropped to fit about 30 minutes. */
+  short?: boolean;
   startedAt?: number;
   finishedAt?: number;
   updated?: number;
@@ -73,6 +75,8 @@ export interface BodyEntry {
   pOk?: boolean;
   tags?: string[];
   waist?: number;
+  /** Muay Thai that day: how hard it was, or skipped. */
+  thai?: "light" | "hard" | "skip";
   /** Where the weight came from when it wasn't typed in, e.g. "fitbit". */
   src?: string;
   updated?: number;

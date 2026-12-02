@@ -6,6 +6,7 @@ import { calorieAdvice, lastWaist, protHit, streak, targetBW, targetRate, trendM
 import { compressImage } from "../lib/image.ts";
 import type { PhotoMeta } from "../lib/types.ts";
 import { clean, LineChart, Modal, Seg, Sparkline, Title } from "../ui/common.tsx";
+import { NumInput } from "../ui/numpad.tsx";
 import { useHealth } from "../lib/useHealth.ts";
 import { fmtSleep, type GhDay } from "../lib/googleHealth.ts";
 
@@ -68,7 +69,7 @@ export default function Body() {
         : ca.src === "start" ? <>From your estimate{ca.adj ? ` ${ca.adj > 0 ? "+" : "−"}150` : ""}. Log 10 days to learn your real maintenance ({ca.n}/10).</>
         : <>Enter your usual calories (most people your size: 2,400–2,700).</>}</p>
             <div className="row start"><span className="small"><b>Usual calories</b></span>
-        <input className="num" inputMode="numeric" value={kIn} placeholder="kcal" onChange={e => setKIn(e.target.value)} aria-label="Usual daily calories" />
+        <NumInput className="num" unit="kcal" value={kIn} placeholder="kcal" title="Usual daily calories" onChange={setKIn} />
         <button className="btn ghost sm" onClick={() => { const k = parseInt(clean(kIn), 10); if (kIn.trim() && !(k >= 1000 && k <= 6000)) { setMsg("Enter daily calories between 1000 and 6000."); return; } st.updateProfile({ kcalStart: kIn.trim() ? k : null }); setMsg("Saved."); }}>Save</button></div>
       <div className="stats">
         <div className="stat"><b>{avgK ? avgK.toLocaleString("en-GB") : "–"}</b><span>avg kcal, 7 days</span></div>
@@ -80,7 +81,7 @@ export default function Body() {
     <section className="card">
       <div className="row"><h2>Waist</h2>{lw && <span className="muted small">{body[lw].waist} cm · {fmt(lw, { day: "numeric", month: "short" })}</span>}</div>
       <p className="small">{waistTxt}</p>
-      <div className="row start"><input className="num" inputMode="decimal" placeholder="cm" value={waistIn} onChange={e => setWaistIn(e.target.value)} aria-label="Waist today in cm" />
+      <div className="row start"><NumInput className="num" decimal unit="cm" placeholder="cm" value={waistIn} title="Waist today" label="Waist today in cm" onChange={setWaistIn} />
         <button className="btn ghost sm" onClick={() => { const w = parseFloat(clean(waistIn)); if (!(w >= 40 && w <= 200)) { setMsg("Enter your waist in cm, for example 78.5."); return; } st.updateBody(today, x => ({ ...x, waist: Math.round(w * 10) / 10 }), 100); setWaistIn(""); setMsg("Waist saved."); }}>Save today</button></div>
     </section>
     {msg && <p className="status" role="status">{msg}</p>}

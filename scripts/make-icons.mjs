@@ -33,7 +33,7 @@ function inRoundRect(x, y, x0, y0, x1, y1, r) {
   return (x - cx) ** 2 + (y - cy) ** 2 <= r * r;
 }
 // shapes in a 0..1 unit square
-function draw(size, { maskable, scale: sc, ss } = {}) {
+function draw(size, { maskable, scale: sc, ss, clear, fg: FGc = FG } = {}) {
   const S = ss ?? 4, out = Buffer.alloc(size * size * 4);
   const scale = sc ?? (maskable ? 0.72 : 0.86), off = (1 - scale) / 2;
   const fg = [
@@ -54,7 +54,9 @@ function draw(size, { maskable, scale: sc, ss } = {}) {
       if (fg.some(([a, b, c, d, r]) => inRoundRect(ux, uy, a, b, c, d, r))) f++;
     }
     const n = S * S, i = (py * size + px) * 4, a = bg / n, t = bg ? f / bg : 0;
-    for (let k = 0; k < 3; k++) out[i + k] = Math.round(BG[k] * (1 - t) + FG[k] * t);
+    // clear: only the dumbbell, on a transparent background (iOS dark and tinted icons draw their own background)
+    if (clear) { for (let k = 0; k < 3; k++) out[i + k] = FGc[k]; out[i + 3] = Math.round(a * t * 255); continue; }
+    for (let k = 0; k < 3; k++) out[i + k] = Math.round(BG[k] * (1 - t) + FGc[k] * t);
     out[i + 3] = Math.round(a * 255);
   }
   return png(size, out);
@@ -68,7 +70,13 @@ writeFileSync("public/icons/apple-touch-icon.png", draw(180, { maskable: true })
 writeFileSync("public/icons/favicon.png", draw(64, { maskable: false }));
 // iOS app (Capacitor): opaque full-bleed icon (iOS rounds the corners itself) and a black launch screen.
 if (existsSync("ios/App/App/Assets.xcassets")) {
-  writeFileSync("ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png", draw(1024, { maskable: true, scale: 0.8 }));
+  const set = "ios/App/App/Assets.xcassets/AppIcon.appiconset/";
+  writeFileSync(set + "AppIcon-512@2x.png", draw(1024, { maskable: true, scale: 0.8 }));
+  // iOS 18+: dark home screen (white dumbbell, system background) and tinted (grayscale, iOS applies your tint).
+  writeFileSync(set + "AppIcon-dark.png", draw(1024, { maskable: true, scale: 0.8, clear: true }));
+  writeFileSync(set + "AppIcon-tinted.png", draw(1024, { maskable: true, scale: 0.8, clear: true, fg: [236, 236, 236] }));
+  const img = (filename, appearance) => ({ ...(appearance ? { appearances: [{ appearance: "luminosity", value: appearance }] } : {}), filename, idiom: "universal", platform: "ios", size: "1024x1024" });
+  writeFileSync(set + "Contents.json", JSON.stringify({ images: [img("AppIcon-512@2x.png"), img("AppIcon-dark.png", "dark"), img("AppIcon-tinted.png", "tinted")], info: { author: "xcode", version: 1 } }, null, 2) + "\n");
   const splash = draw(2732, { maskable: true, scale: 0.16, ss: 1 });
   for (const n of ["splash-2732x2732.png", "splash-2732x2732-1.png", "splash-2732x2732-2.png"]) writeFileSync("ios/App/App/Assets.xcassets/Splash.imageset/" + n, splash);
   console.log("iOS icon and splash written");

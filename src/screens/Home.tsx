@@ -1,12 +1,12 @@
 import { useState } from "react";
 import type { Nav } from "../App.tsx";
 import { useStore } from "../lib/store.tsx";
-import { addDays, daysBetween, fmt, monday } from "../lib/dates.ts";
+import { addDays, daysBetween, fmt, monday, wdIdx } from "../lib/dates.ts";
 import { currentKcalTarget, streak, targetBW, trendMap, verdictAt } from "../lib/body.ts";
-import { DAYS, dayKey, phase, sessionPlan } from "../lib/program.ts";
+import { DAYS, dayKey, phase, sessionPlan, thaiDay } from "../lib/program.ts";
 import { todoItems, type Todo } from "../lib/todo.ts";
 import { checkinDue } from "../lib/checkin.ts";
-import { BodyCard, CheckinCard, RescheduleCard, TodoBanner } from "../ui/cards.tsx";
+import { BodyCard, CheckinCard, RecapCard, RescheduleCard, ThaiLog, TodoBanner } from "../ui/cards.tsx";
 import { Sparkline, Title } from "../ui/common.tsx";
 
 export default function Home({ nav }: { nav: Nav }) {
@@ -68,6 +68,8 @@ export default function Home({ nav }: { nav: Nav }) {
       </>}
     </section>
 
+    {thaiDay(profile, today) ? <ThaiLog date={today} /> : thaiDay(profile, addDays(today, -1)) && <ThaiLog date={addDays(today, -1)} />}
+    {wdIdx(today) === 6 && <RecapCard />}
     {due && <CheckinCard />}
 
     <BodyCard date={today} foodOpen={foodOpen} setFoodOpen={setFoodOpen} />

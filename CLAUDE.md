@@ -24,6 +24,8 @@ Pushing to `main` runs `.github/workflows/deploy.yml`: tests, web build, plus th
 - `src/lib/body.ts` weight trend, weekly verdict, calorie advice. `checkin.ts` weekly check-in. `reminders.ts` reminder rules shared by app and server.
 - `src/lib/store.tsx` Firebase sync with offline cache; local mode when Firebase is unavailable.
 - `src/lib/native.ts` `isNative()`; `nativeInit.ts` (status bar, splash, listeners), `localReminders.ts` (on-device notifications), `updater.ts` (live updates).
+- `src/lib/cues.ts` form cues per exercise ("How?"); `recap.ts` Sunday recap; `progression.ts` `stalled()` (3 flat sessions); `program.ts` short-on-time mode (`Session.short`, ~30 min) and `thaiDay()` (Muay Thai log in `BodyEntry.thai`).
+- `src/lib/restAlert.ts` rest-over notification (native, only while the app is in the background). `src/ui/numpad.tsx` in-app number pad (`NumInput`) instead of the iOS keyboard. `src/ui/sync.tsx` sync status cloud + pull to refresh. `Modal` renders through a portal.
 - `src/ui/motion.tsx` animations and `haptic()` (Taptic Engine in the native app, vibrate/iOS-switch fallback on web).
 - Design: black and white with one signal color (green) used only for progress. Inter font. Keep copy short; details go behind "Why?"/"More" toggles.
 

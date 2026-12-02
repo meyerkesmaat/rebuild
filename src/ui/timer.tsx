@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { pad } from "../lib/dates.ts";
 import { haptic } from "./motion.tsx";
+import { isNative } from "../lib/native.ts";
+import { cancelRestAlert, prepareRestAlert, scheduleRestAlert } from "../lib/restAlert.ts";
 
 const TimerCtx = createContext<{ start: (sec: number, label: string) => void } | null>(null);
 export const useTimer = () => useContext(TimerCtx)!;
@@ -14,14 +16,19 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     if (wake.current || !("wakeLock" in navigator)) return;
     navigator.wakeLock.request("screen").then(l => { wake.current = l; l.addEventListener("release", () => { wake.current = null; }); }).catch(() => {});
   }, []);
+  // iPhone app: when you lock the phone or switch apps during rest, a notification tells you when rest is over.
+  const endRef = useRef(0), labelRef = useRef(""); endRef.current = shown ? end : 0; labelRef.current = label;
   useEffect(() => {
-    const v = () => { if (document.visibilityState === "visible") { if (wantWake.current) keepAwake(); setNow(Date.now()); } };
+    const v = () => {
+      if (document.visibilityState === "visible") { if (isNative()) cancelRestAlert(); if (wantWake.current) keepAwake(); setNow(Date.now()); }
+      else if (isNative() && endRef.current > Date.now() + 2000) scheduleRestAlert(endRef.current, labelRef.current);
+    };
     document.addEventListener("visibilitychange", v); return () => document.removeEventListener("visibilitychange", v);
   }, [keepAwake]);
 
   const start = useCallback((sec: number, l: string) => {
     try { actx.current = actx.current || new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)(); } catch { /* sound unavailable */ }
-    keepAwake(); beeped.current = false;
+    keepAwake(); beeped.current = false; if (isNative()) prepareRestAlert();
     setEnd(Date.now() + sec * 1000); setTotal(sec * 1000); setLabel(l); setShown(true); setNow(Date.now());
   }, [keepAwake]);
 
@@ -49,7 +56,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
       <strong>{Math.floor(left / 60)}:{pad(left % 60)}</strong>
       <span className="lbl">{left > 0 ? "Rest · " + label : "Rest over. Next set!"}</span>
       <button onClick={() => { haptic("tick"); setEnd(e => Math.max(e, Date.now()) + 30000); beeped.current = false; }}>+30s</button>
-      <button onClick={() => { haptic("tap"); setShown(false); }}>Done</button>
+      <button onClick={() => { haptic("tap"); setShown(false); if (isNative()) cancelRestAlert(); }}>Done</button>
     </div>
   </TimerCtx.Provider>;
 }

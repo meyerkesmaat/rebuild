@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { onAuthStateChanged, type User } from "firebase/auth";
-import { collection, deleteDoc, doc, getDoc, onSnapshot, setDoc } from "firebase/firestore";
+import { collection, deleteDoc, disableNetwork, doc, enableNetwork, getDoc, onSnapshot, setDoc } from "firebase/firestore";
 import { auth, db } from "./firebase.ts";
 import { DEFAULT_PROFILE, type BodyEntry, type Ctx, type PhotoMeta, type Profile, type Session, type WeeklyCheckin } from "./types.ts";
 import { todayIso } from "./dates.ts";
@@ -16,6 +16,10 @@ interface Store {
   today: string;
   ctx: Ctx;
   saveError: string | null;
+  /** "saved": everything is in the cloud; "saving": changes on their way; "offline": changes wait on this device. */
+  sync: "saved" | "saving" | "offline";
+  /** Reconnect to the cloud and fetch the latest (pull to refresh). */
+  refresh: () => Promise<void>;
   updateProfile: (patch: Partial<Profile>) => void;
   updateSession: (id: string, make: (s: Session | undefined) => Session, delay?: number) => void;
   updateBody: (date: string, make: (e: BodyEntry) => BodyEntry, delay?: number) => void;
@@ -42,6 +46,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [loaded, setLoaded] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [, bump] = useState(0);
+  const [inflight, setInflight] = useState(0), [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
+  useEffect(() => { const on = () => setOnline(true), off = () => setOnline(false); window.addEventListener("online", on); window.addEventListener("offline", off); return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); }; }, []);
   const [today, setToday] = useState(todayIso());
   const pendS = useRef<Pending<Session>>({}), pendB = useRef<Pending<BodyEntry>>({});
   const photoCache = useRef<Record<string, string>>({});
@@ -115,8 +121,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const write = useCallback((path: string, data: object) => {
     if (!db) { localWrite(path, data); return; }
+    setInflight(n => n + 1);
     setDoc(doc(db, path), JSON.parse(JSON.stringify(data))).then(() => setSaveError(null)).catch(() =>
-      setSaveError("Couldn't save to the cloud. Your entry is kept on this device and will retry."));
+      setSaveError("Couldn't save to the cloud. Your entry is kept on this device and will retry.")).finally(() => setInflight(n => n - 1));
   }, []);
 
   const schedule = useCallback(<T extends { updated?: number }>(pend: Pending<T>, id: string, value: T, path: string, delay: number) => {
@@ -169,9 +176,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [uid]);
   const saveCheckin = useCallback((c: WeeklyCheckin) => { if (uid) write(`users/${uid}/checkins/${c.id}`, c); }, [uid, write]);
 
+  const queued = Object.values(pendS.current).some(p => p.timer) || Object.values(pendB.current).some(p => p.timer);
+  const sync: Store["sync"] = !online ? "offline" : inflight > 0 || queued ? "saving" : "saved";
+  const refresh = useCallback(async () => {
+    setToday(todayIso());
+    if (!db) return;
+    try { await disableNetwork(db); await enableNetwork(db); } catch { /* stays on the cached data */ }
+  }, []);
+
   const ctx = useMemo<Ctx>(() => ({ profile, sessions, body, today }), [profile, sessions, body, today]);
 
-  const value: Store = { user, loaded, profile, sessions, body, photos, checkins, today, ctx, saveError, updateProfile, updateSession, updateBody, addPhoto, getPhoto, deletePhoto, saveCheckin };
+  const value: Store = { user, loaded, profile, sessions, body, photos, checkins, today, ctx, saveError, sync, refresh, updateProfile, updateSession, updateBody, addPhoto, getPhoto, deletePhoto, saveCheckin };
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;
 }
 

@@ -117,4 +117,36 @@ t("google health parsing", () => {
   days["2026-12-08"] = { rhr: 62 };
   assert.equal(rhrDelta({ days, syncedAt: 0 }, "2026-12-08"), 6);
 });
+import { estMinutes, SHORT_MIN, thaiDay } from "../src/lib/program.ts";
+import { stalled } from "../src/lib/progression.ts";
+import { weekRecap } from "../src/lib/recap.ts";
+import { CUES } from "../src/lib/cues.ts";
+import { EX } from "../src/lib/program.ts";
+t("short on time keeps the big lifts and fits ~30 min", () => {
+  const date = "2027-01-11", full = sessionPlan(profile, date, "pull", ses(date, "pull", {}));
+  const short = sessionPlan(profile, date, "pull", ses(date, "pull", {}, { short: true }));
+  const kept = short.filter(x => !x.skipped);
+  assert.ok(estMinutes(full) > SHORT_MIN && estMinutes(kept) <= SHORT_MIN, `${estMinutes(full)} → ${estMinutes(kept)}`);
+  assert.ok(kept.some(x => x.id === "latpd") && short.some(x => x.dropped));
+  // an exercise you already started is never dropped
+  const started = sessionPlan(profile, date, "pull", ses(date, "pull", { hammer: [[16, 10]] }, { short: true }));
+  assert.equal(started.find(x => x.id === "hammer")!.skipped, false);
+});
+t("stall detector", () => {
+  const mk = (w: number, r: number, i: number) => ses(addDays("2027-01-04", i * 7), "pull", { latpd: [[w, r]] });
+  const flat = [mk(70, 9, 0), mk(70, 9, 1), mk(70, 8, 2), mk(70, 9, 3)];
+  assert.equal(stalled(ctx({ sessions: Object.fromEntries(flat.map(s => [s.id, s])) }), "latpd", "2027-02-15"), 3);
+  const moving = [mk(70, 9, 0), mk(70, 9, 1), mk(70, 8, 2), mk(72.5, 9, 3)];
+  assert.equal(stalled(ctx({ sessions: Object.fromEntries(moving.map(s => [s.id, s])) }), "latpd", "2027-02-15"), null);
+});
+t("muay thai days and weekly recap", () => {
+  const pr = { ...profile, mt: true };
+  assert.ok(thaiDay(pr, "2027-01-12") && thaiDay(pr, "2027-01-14") && !thaiDay(pr, "2027-01-13"));
+  const s1 = ses("2027-01-11", "pull", { latpd: [[70, 9], [62.5, 10]] }), s0 = ses("2027-01-04", "pull", { latpd: [[67.5, 9]] });
+  const r = weekRecap(ctx({ profile: pr, sessions: { [s0.id]: s0, [s1.id]: s1 }, body: { "2027-01-12": { date: "2027-01-12", thai: "hard" } } }), "2027-01-17",
+    { syncedAt: 0, days: { "2027-01-12": { sleepMin: 420, steps: 9000 }, "2027-01-13": { sleepMin: 480, steps: 11000 } } });
+  assert.equal(r.workouts, 1); assert.equal(r.sets, 2); assert.equal(r.planned, 5); assert.equal(r.thai, 1);
+  assert.equal(r.prs[0].id, "latpd"); assert.equal(r.sleepMin, 450); assert.equal(r.steps, 10000);
+});
+t("every exercise has form cues", () => { for (const id of Object.keys(EX)) assert.ok(CUES[id]?.length >= 2, id); });
 console.log(`${n} checks passed (incl. Google Health parsing)`);

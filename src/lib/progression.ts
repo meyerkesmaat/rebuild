@@ -91,6 +91,23 @@ export function plan(ctx: Ctx, p: PlanItem, date: string): Plan {
   return { ...withLast, ws, reps, badge: "hold", text };
 }
 
+/** Best estimated 1RM of the logged sets for one exercise in a session. */
+const bestE1 = (s: Session, id: string) => Math.max(0, ...(s.sets[id] || []).filter(goodSet).map(x => e1(Math.max(+x.w, 1), +x.r)));
+
+/**
+ * Stuck: the last 3 sessions (deloads and pain-flagged sessions left out) didn't beat the session before them.
+ * Returns how many sessions it has been flat, or null when it's still moving.
+ */
+export function stalled(ctx: Ctx, id: string, date: string): number | null {
+  const h = history(ctx.sessions, id, date).filter(s => !phase(ctx.profile, s.date).deload && phase(ctx.profile, s.date).key === "build" && !s.flags?.[id]);
+  if (h.length < 4) return null;
+  const e = h.map(s => bestE1(s, id));
+  const flat = (k: number) => Math.max(...e.slice(0, k)) <= e[k] * 1.005; // the newest k sessions didn't beat session k
+  if (!flat(3)) return null;
+  let n = 3; while (n + 1 < e.length && flat(n + 1)) n++;
+  return n;
+}
+
 /** Personal records set in a session compared with everything logged before it. */
 export function sessionPRs(sessions: Record<string, Session>, s: Session): { id: string; kind: "weight" | "e1rm"; value: number; set: string }[] {
   const out: { id: string; kind: "weight" | "e1rm"; value: number; set: string }[] = [];

@@ -322,3 +322,44 @@ body { overscroll-behavior-y: auto; }
 .menu button + button { box-shadow: 0 -1px 0 var(--line); }
 .menu button:active { background: var(--field); }
 .menu button:disabled { color: var(--muted); opacity: .5; }
+
+/* Form cues ("How?") and the stall tip */
+.cues { margin: 2px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 3px; font-size: .88rem; color: var(--muted); }
+.stall { display: flex; flex-direction: column; gap: 6px; background: var(--field); border-radius: 12px; padding: 10px 12px; }
+button.chip { border: 0; font-family: inherit; line-height: inherit; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+button.chip:active { transform: scale(.95); }
+
+/* Workout summary: top set per exercise vs last time */
+.sumlist { display: flex; flex-direction: column; gap: 6px; background: var(--surface); border-radius: 14px; padding: 10px 12px; box-shadow: inset 0 0 0 1px var(--line); }
+.sumlist .row { flex-wrap: nowrap; gap: 10px; }
+.sumlist .row > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sumlist .tr { flex: none; font-variant-numeric: tabular-nums; }
+.upc { color: var(--signal-ink) !important; }
+
+/* Number pad */
+.padshow { font-size: 2.4rem; font-weight: 800; letter-spacing: -.02em; text-align: center; padding: 6px 0; font-variant-numeric: tabular-nums; min-height: 1.4em; }
+.padshow.fresh { opacity: .55; }
+.padshow .unit { font-size: 1rem; font-weight: 600; color: var(--muted); margin-left: 6px; }
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pad button { border: 0; border-radius: 14px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--ink); font: inherit; font-size: 1.45rem; font-weight: 700; height: 56px; -webkit-tap-highlight-color: transparent; transition: transform .15s cubic-bezier(.3, 1.6, .5, 1), background-color .1s; }
+.pad button:active { transform: scale(.94); background: var(--field); transition-duration: .05s; }
+input[readonly][inputmode="none"] { cursor: pointer; caret-color: transparent; }
+
+/* Sync status next to the big title */
+.titlerow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.titlerow .largetitle { min-width: 0; }
+.syncdot { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 6px; margin-right: -6px; color: var(--muted); opacity: .55; font: inherit; font-size: .75rem; font-weight: 700; -webkit-tap-highlight-color: transparent; transition: opacity .3s; }
+.syncdot svg { width: 20px; height: 20px; }
+.syncdot.saving { opacity: .9; }
+.syncdot.saving svg { animation: breathe 1.2s ease-in-out infinite; }
+.syncdot.offline { color: var(--warn); opacity: 1; }
+@keyframes breathe { 50% { opacity: .35; } }
+.synctip { position: absolute; right: 0; top: calc(100% + 4px); width: max-content; max-width: 240px; background: var(--ink); color: var(--bg); border-radius: 10px; padding: 8px 10px; font-size: .78rem; font-weight: 600; text-align: left; z-index: 5; animation: rise2 .2s ease-out; }
+@keyframes rise2 { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Pull to refresh */
+.ptr { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 6px); z-index: 16; width: 36px; height: 36px; border-radius: 999px; display: grid; place-items: center; color: var(--ink);
+  background: var(--glass); -webkit-backdrop-filter: blur(22px) saturate(180%); backdrop-filter: blur(22px) saturate(180%); box-shadow: inset 0 1px 0 var(--glass-edge), inset 0 0 0 1px var(--glass-ring), 0 6px 18px var(--glass-shade); pointer-events: none; }
+.ptr svg { width: 22px; height: 22px; }
+.ptr.busy svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }

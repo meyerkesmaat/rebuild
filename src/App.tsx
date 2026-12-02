@@ -7,6 +7,7 @@ import { useHealth } from "./lib/useHealth.ts";
 import { isLocalMode, useStore } from "./lib/store.tsx";
 import { EASE, haptic } from "./ui/motion.tsx";
 import { Skeleton } from "./ui/common.tsx";
+import { PullToRefresh } from "./ui/sync.tsx";
 import { todoItems } from "./lib/todo.ts";
 import { checkinDue } from "./lib/checkin.ts";
 import SignIn from "./screens/SignIn.tsx";
@@ -78,6 +79,7 @@ export default function App() {
   const nav: Nav = { go, date, setDate };
   const open = todoItems(st.ctx, st.today, checkinDue(st.ctx, st.checkins)).length;
   return <>
+    <PullToRefresh />
     <main className="app">
       <motion.div key={view} className="screen" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: EASE }}>
         {view === "home" && <Home nav={nav} />}

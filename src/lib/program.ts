@@ -107,7 +107,7 @@ function pickId(p: Profile, main: string, alt: string | null, useAlt: boolean, u
     || Object.keys(EX).find(id => EX[id].m === m.m && !isOut(p, id) && !used.has(id)) || null;
 }
 
-export interface PlanItem { id: string; ex: Exercise; sets: number; base: string; other: string | null; swappedFrom?: string; skipped?: boolean }
+export interface PlanItem { id: string; ex: Exercise; sets: number; base: string; other: string | null; swappedFrom?: string; skipped?: boolean; dropped?: boolean }
 
 export function basePlan(p: Profile, date: string, dk: string): PlanItem[] {
   const ph = phase(p, date), day = DAYS[dk];
@@ -143,8 +143,29 @@ export function sessionPlan(p: Profile, date: string, dk: string, s?: Session | 
     const pos = (id: string) => { const i = s.order!.indexOf(id); return i < 0 ? 999 : i; };
     pl = pl.map((it, i) => ({ it, i })).sort((a, b) => (pos(a.it.base) - pos(b.it.base)) || a.i - b.i).map(x => x.it);
   }
-  return pl.map(it => ({ ...it, skipped: !!s?.skipped?.[it.base] }));
+  pl = pl.map(it => ({ ...it, skipped: !!s?.skipped?.[it.base] }));
+  if (s?.short) {
+    const keep = shortKeep(pl.filter(it => !it.skipped), s);
+    pl = pl.map(it => (it.skipped || keep.has(it.base) ? it : { ...it, skipped: true, dropped: true }));
+  }
+  return pl;
 }
+
+/** Rough session length in minutes: every set plus its rest, and a couple of minutes per exercise to set up. */
+export const estMinutes = (items: PlanItem[]) => Math.round(items.reduce((a, p) => a + p.sets * (p.ex.rest + 45), 0) / 60) + items.length * 2;
+export const SHORT_MIN = 30;
+const importance = (ex: Exercise) => (ex.c && ex.pri ? 3 : ex.c ? 2 : ex.pri ? 1 : 0);
+/** Which exercises stay in a short session: big priority lifts first, then the rest while it still fits in ~30 min. Started exercises always stay. */
+function shortKeep(items: PlanItem[], s: Session): Set<string> {
+  const started = (it: PlanItem) => (s.sets?.[it.id] || []).some(x => x.done);
+  const order = items.map((it, i) => ({ it, i })).sort((a, b) => (Number(started(b.it)) - Number(started(a.it))) || (importance(b.it.ex) - importance(a.it.ex)) || a.i - b.i);
+  const keep: PlanItem[] = [];
+  for (const { it } of order) if (started(it) || !keep.length || estMinutes([...keep, it]) <= SHORT_MIN) keep.push(it);
+  return new Set(keep.map(it => it.base));
+}
+
+/** Days with Muay Thai: Tuesday evening and the Thursday that replaces Arms. */
+export const thaiDay = (p: Profile, date: string) => !!p.mt && (wdIdx(date) === 1 || dayKey(p, date) === "mt");
 
 export function coachNotes(p: Profile, date: string, dk: string): string[] {
   const ph = phase(p, date), out: string[] = [];
