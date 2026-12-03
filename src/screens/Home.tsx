@@ -1,18 +1,22 @@
-import { useState } from "react";
+import { isValidElement, useState, type ReactNode } from "react";
 import type { Nav } from "../App.tsx";
 import { useStore } from "../lib/store.tsx";
-import { addDays, daysBetween, fmt, monday, wdIdx } from "../lib/dates.ts";
-import { currentKcalTarget, streak, targetBW, trendMap, verdictAt } from "../lib/body.ts";
+import { addDays, daysBetween, fmt, wdIdx } from "../lib/dates.ts";
+import { currentKcalTarget, targetBW, trendMap, verdictAt } from "../lib/body.ts";
 import { DAYS, dayKey, phase, sessionPlan, thaiDay } from "../lib/program.ts";
 import { todoItems, type Todo } from "../lib/todo.ts";
 import { checkinDue } from "../lib/checkin.ts";
+import { coachLine, homeOrder, type HomeCard } from "../lib/home.ts";
+import { useHealth } from "../lib/useHealth.ts";
 import { BodyCard, CheckinCard, RecapCard, RescheduleCard, ThaiLog, TodoBanner } from "../ui/cards.tsx";
 import { Sparkline, Title } from "../ui/common.tsx";
+import { BlockLine, MilestoneCard, RestDayCard, Rise, RingsCard, useOpening, WeekCard } from "../ui/home.tsx";
 
 export default function Home({ nav }: { nav: Nav }) {
-  const st = useStore();
+  const st = useStore(), { data: gh } = useHealth();
   const { profile, body, sessions, today } = st;
   const [foodOpen, setFoodOpen] = useState(false);
+  const opening = useOpening();
   const due = checkinDue(st.ctx, st.checkins);
   const todos = todoItems(st.ctx, today, due);
   const ph = phase(profile, today), dk = dayKey(profile, today), day = DAYS[dk];
@@ -23,36 +27,20 @@ export default function Home({ nav }: { nav: Nav }) {
   const spark = Array.from({ length: 30 }, (_, i) => tm[addDays(today, i - 29)]).filter((x): x is number => x != null);
   const v = verdictAt(profile, body, tm, today);
   const kTarget = currentKcalTarget(profile, body, today), kToday = body[today]?.kcal || 0;
-  const m = monday(today);
-  let wDone = 0, wPlan = 0;
-  for (let d = m; d <= addDays(m, 6); d = addDays(d, 1)) {
-    const k = dayKey(profile, d); if (!DAYS[k] || DAYS[k].optional || d < profile.clearance) continue; wPlan++;
-    const x = sessions[`s-${d}-${k}`]; if (x && Object.values(x.sets || {}).some(a => a.some(y => y.done))) wDone++;
-  }
   const hour = new Date().getHours();
-  const hello = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+  const hello = (hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening") + (profile.name ? `, ${profile.name}` : "");
 
   function onGo(t: Todo) {
     if (t.kind === "ex") nav.go("workout", today);
-    else if (t.kind === "bw") { const i = document.getElementById("bw-input"); i?.scrollIntoView({ block: "center", behavior: "smooth" }); (i as HTMLInputElement | null)?.focus({ preventScroll: true }); }
+    else if (t.kind === "bw") { const i = document.getElementById("bw-input"); i?.scrollIntoView({ block: "center", behavior: "smooth" }); setTimeout(() => (i as HTMLInputElement | null)?.click(), 350); }
     else if (t.kind === "food") { setFoodOpen(true); setTimeout(() => document.getElementById("food")?.scrollIntoView({ block: "start", behavior: "smooth" }), 50); }
     else document.getElementById("checkin")?.scrollIntoView({ block: "start", behavior: "smooth" });
   }
 
-  return <>
-    <header className="head">
-      <span className="eyebrow">{fmt(today, { weekday: "long", day: "numeric", month: "long" })}</span>
-      <Title text={hello} />
-      <div className="chips">
-        <span className="chip">{ph.key === "recovery" ? `Recovery · ${daysBetween(today, profile.clearance)} days to go` : ph.key === "re" ? `Re-entry · week ${ph.wk} of 3` : `${ph.name} · week ${ph.wk}${ph.deload ? " · deload" : ""}`}</span>
-        {profile.mt && (dk === "mt" || new Date().getDay() === 2) && <span className="chip warn">Muay Thai today</span>}
-      </div>
-    </header>
-
-    <TodoBanner items={todos} onGo={onGo} />
-    <RescheduleCard />
-
-    <section className="card">
+  const restTitle = dk === "mt" ? "Muay Thai" : dk === "moved" ? "Workout moved" : dk === "skipped" ? "Skipped" : "Rest day";
+  const restText = dk === "mt" ? "No lifting today." : dk === "moved" ? "Today's workout moved to another day." : "Recover and refuel.";
+  const cards: Record<HomeCard, ReactNode> = {
+    today: dk === "mt" ? <ThaiLog date={today} /> : <section className="card">
       <div className="row"><span className="eyebrow">Today</span>{day && tot > 0 && <span className="pill">{dn}/{tot} sets</span>}</div>
       {ph.key === "recovery" ? <>
         <h2>Recovery day</h2>
@@ -62,19 +50,23 @@ export default function Home({ nav }: { nav: Nav }) {
         <p className="small muted">{day.focus}</p>
         {tot > 0 && <div className="bar"><i style={{ width: `${(dn / tot) * 100}%` }} /></div>}
         <button className="btn" style={{ alignSelf: "flex-start" }} onClick={() => nav.go("workout", today)}>{s?.finishedAt ? "View workout" : dn ? "Continue workout" : "Start workout"}</button>
-      </> : <>
-        <h2>{dk === "mt" ? "Muay Thai" : dk === "moved" ? "Workout moved" : dk === "skipped" ? "Skipped" : "Rest day"}</h2>
-        <p className="small muted">{dk === "mt" ? "No lifting today." : "Recover and refuel."}</p>
-      </>}
-    </section>
+      </> : dk === "mt" ? <><h2>{restTitle}</h2><p className="small muted">{restText}</p></> : <RestDayCard title={restTitle} text={restText} />}
+    </section>,
+    rings: <RingsCard setsDone={dn} setsTotal={tot} restLabel={dk === "mt" ? "Muay Thai" : "Rest day"} />,
+    body: <BodyCard date={today} foodOpen={foodOpen} setFoodOpen={setFoodOpen} />
+  };
+  const order = homeOrder(hour, !!body[today]?.w, !!s?.finishedAt);
 
-    {thaiDay(profile, today) ? <ThaiLog date={today} /> : thaiDay(profile, addDays(today, -1)) && <ThaiLog date={addDays(today, -1)} />}
-    {wdIdx(today) === 6 && <RecapCard />}
-    {due && <CheckinCard />}
-
-    <BodyCard date={today} foodOpen={foodOpen} setFoodOpen={setFoodOpen} />
-
-    <div className="grid2">
+  const blocks: ReactNode[] = [
+    <TodoBanner key="todo" items={todos} onGo={onGo} />,
+    <MilestoneCard key="ms" />,
+    <RescheduleCard key="res" />,
+    ...order.map(k => <div key={k} className="stackitem">{cards[k]}</div>),
+    thaiDay(profile, today) ? (dk === "mt" ? null : <ThaiLog key="thai" date={today} />) : thaiDay(profile, addDays(today, -1)) ? <ThaiLog key="thai" date={addDays(today, -1)} /> : null,
+    wdIdx(today) === 6 ? <RecapCard key="recap" /> : null,
+    due ? <CheckinCard key="ci" /> : null,
+    <WeekCard key="week" onProgress={() => nav.go("progress")} />,
+    <div key="tiles" className="grid2">
       <section className="card">
         <span className="eyebrow">Weight trend</span>
         <b style={{ fontSize: "1.3rem" }}>{trendNow != null ? trendNow.toFixed(1) + " kg" : "–"}</b>
@@ -87,11 +79,17 @@ export default function Home({ nav }: { nav: Nav }) {
         <span className="small muted">{kTarget ? `of ${kTarget.toLocaleString("en-GB")} kcal` : "Set calories in Body"}</span>
       </section>
     </div>
+  ].filter(Boolean);
 
-    <section className="card">
-      <div className="row"><span className="eyebrow">This week</span></div>
-      <div className="row"><b>{wDone} of {wPlan} workouts</b><button className="link" onClick={() => nav.go("progress")}>Progress →</button></div>
-      <div className="bar"><i style={{ width: `${wPlan ? (wDone / wPlan) * 100 : 0}%` }} /></div>
-    </section>
+  return <>
+    <Rise i={0} on={opening}>
+      <header className="head">
+        <span className="eyebrow">{fmt(today, { weekday: "long", day: "numeric", month: "long" })}</span>
+        <Title text={hello} />
+        <p className="coachline">{coachLine(st.ctx, gh)}</p>
+        {ph.key === "recovery" ? <div className="chips"><span className="chip">Recovery · {daysBetween(today, profile.clearance)} days to go</span></div> : <BlockLine />}
+      </header>
+    </Rise>
+    {blocks.map((b, i) => <Rise key={isValidElement(b) && b.key != null ? b.key : i} i={i + 1} on={opening}>{b}</Rise>)}
   </>;
 }

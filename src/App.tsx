@@ -48,11 +48,14 @@ export default function App() {
     const t = st.profile.theme, root = document.documentElement;
     if (t === "light" || t === "dark") root.setAttribute("data-theme", t); else root.removeAttribute("data-theme");
     try { localStorage.setItem("rebuild-theme", t); } catch { /* private mode */ }
-    if (isNative()) {
-      const mq = window.matchMedia("(prefers-color-scheme: dark)");
-      const apply = () => setStatusBar(t === "dark" || (t === "auto" && mq.matches));
-      apply(); mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
-    }
+    // The theme color also paints the iPhone app's bounce area above and below the page (see ViewController.swift).
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const dark = t === "dark" || (t === "auto" && mq.matches);
+      document.querySelectorAll('meta[name="theme-color"]').forEach(m => { m.removeAttribute("media"); m.setAttribute("content", dark ? "#000000" : "#f4f4f4"); });
+      if (isNative()) setStatusBar(dark);
+    };
+    apply(); mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
   }, [st.profile.theme]);
 
   // iPhone app: Fitbit weigh-ins fill days you haven't weighed in yourself.

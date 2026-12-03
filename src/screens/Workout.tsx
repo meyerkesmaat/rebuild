@@ -43,7 +43,7 @@ export default function Workout({ nav }: { nav: Nav }) {
   const [dir, setDir] = useState(0);
   const start = useRef<{ x: number; y: number; t: number } | null>(null);
   const go = (d: 1 | -1) => { setDir(d); haptic("tick"); nav.setDate(addDays(nav.date, d)); };
-  const ignore = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input, textarea, .stepper, .swipewrap, .wheel, .modal, .tags, .chart");
+  const ignore = (el: EventTarget | null) => !!(el as HTMLElement | null)?.closest?.("input, textarea, .stepper, .swipewrap, .wheel, .modal, .tags, .chart, .weekstrip");
   return <div className="screen"
     onTouchStart={e => { if (e.touches.length !== 1 || ignore(e.target)) { start.current = null; return; } start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() }; }}
     onTouchEnd={e => {
@@ -142,11 +142,19 @@ function WorkoutDay({ nav }: { nav: Nav }) {
   </>;
 }
 
+/** The week at the top: tap a day, or swipe the strip left/right to move a week. */
 function WeekStrip({ date, setDate }: { date: string; setDate: (d: string) => void }) {
   const { profile, sessions, today } = useStore();
   const m = monday(date);
-  return <nav className="row" aria-label="Week" style={{ flexWrap: "nowrap", gap: 4 }}>
-    <button className="iconbtn" aria-label="Previous week" onClick={() => setDate(addDays(date, -7))}>‹</button>
+  const [dir, setDir] = useState(0);
+  const week = (d: 1 | -1) => { setDir(d); haptic("tick"); setDate(addDays(date, 7 * d)); };
+  return <nav className="row weekstrip" aria-label="Week" style={{ flexWrap: "nowrap", gap: 4 }}>
+    <button className="iconbtn" aria-label="Previous week" onClick={() => week(-1)}>‹</button>
+    <div className="weekclip">
+    <motion.div key={m} className="weekdays" drag="x" dragDirectionLock dragConstraints={{ left: 0, right: 0 }} dragElastic={0.35} dragSnapToOrigin
+      initial={dir ? { x: dir * 60, opacity: 0 } : false} animate={{ x: 0, opacity: 1 }} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+      onDragEnd={(_, info) => { if (info.offset.x < -50 || info.velocity.x < -400) week(1); else if (info.offset.x > 50 || info.velocity.x > 400) week(-1); }}
+      style={{ touchAction: "pan-y" }}>
     {Array.from({ length: 7 }, (_, i) => {
       const d = addDays(m, i), k = dayKey(profile, d), x = sessions[`s-${d}-${k}`];
       const did = x && Object.values(x.sets || {}).some(a => a.some(y => y.done));
@@ -158,7 +166,8 @@ function WeekStrip({ date, setDate }: { date: string; setDate: (d: string) => vo
         <span aria-hidden="true" style={{ display: "block", height: 6, fontSize: 9, lineHeight: "6px" }}>{did ? "●" : train ? "○" : k === "mt" ? "◆" : ""}</span>
       </button>;
     })}
-    <button className="iconbtn" aria-label="Next week" onClick={() => setDate(addDays(date, 7))}>›</button>
+    </motion.div></div>
+    <button className="iconbtn" aria-label="Next week" onClick={() => week(1)}>›</button>
   </nav>;
 }
 

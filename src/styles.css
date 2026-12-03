@@ -363,3 +363,57 @@ input[readonly][inputmode="none"] { cursor: pointer; caret-color: transparent; }
 .ptr svg { width: 22px; height: 22px; }
 .ptr.busy svg { animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Sheets and the wheel only move vertically (the enlarged centre row made the wheel slide sideways). */
+.wheel-list { overflow-x: hidden; touch-action: pan-y; }
+.sheet { overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; }
+.modal { overscroll-behavior: contain; }
+html, body { overflow-x: clip; }
+.weekclip { flex: 1; min-width: 0; overflow: hidden; border-radius: 12px; }
+.weekdays { display: flex; gap: 4px; }
+
+/* ---------- Home ---------- */
+.rise, .stackitem { display: flex; flex-direction: column; gap: 14px; }
+.coachline { margin: 2px 0 0; font-size: 1rem; line-height: 1.4; color: var(--ink); opacity: .82; }
+.blockline { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.blockline .row { gap: 8px; }
+.segs { display: flex; gap: 4px; }
+.segs i { flex: 1; height: 5px; border-radius: 999px; background: var(--line); }
+.segs i.on { background: var(--ink); opacity: .55; }
+.segs i.cur { background: var(--ink); }
+
+/* Daily rings */
+.rings { flex-direction: row; align-items: center; gap: 16px; }
+.rings svg { width: 104px; height: 104px; flex: none; }
+.ringlegend { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ringlegend > div { display: flex; flex-direction: column; line-height: 1.2; }
+.ringlegend > div { flex-direction: row; flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.ringlegend .xs:first-child { width: 100%; }
+.ringlegend b { font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+.ringlegend b.closed { color: var(--signal-ink); }
+
+/* Week dots */
+.weekdots { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.wd2 { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.wd2 i { width: 26px; height: 26px; border-radius: 999px; box-sizing: border-box; }
+.wd2 i.did { background: var(--signal); }
+.wd2 i.plan { border: 2px solid var(--ink); opacity: .45; }
+.wd2 i.miss { border: 2px dashed var(--muted); opacity: .6; }
+.wd2 i.rest { background: var(--field); }
+.wd2 i.mt { background: var(--field); position: relative; }
+.wd2 i.mt::after { content: "◆"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; color: var(--muted); font-style: normal; }
+.wd2.today .xs { color: var(--ink); font-weight: 800; }
+.wd2.today i.plan { opacity: 1; }
+.wd2 s { width: 5px; height: 5px; border-radius: 999px; background: transparent; }
+.wd2 s.on { background: var(--muted); }
+
+/* Milestone */
+.milestone { border: 2px solid var(--signal); }
+.milestone h2 { font-size: 1.35rem; }
+
+/* Rest-day mobility list */
+.mob { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.mob button { width: 100%; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 7px 0; text-align: left; font: inherit; font-size: .9rem; color: var(--ink); -webkit-tap-highlight-color: transparent; }
+.mob .tick { width: 22px; height: 22px; flex: none; border-radius: 999px; display: grid; place-items: center; font-size: .75rem; font-weight: 800; color: transparent; box-shadow: inset 0 0 0 2px var(--line); transition: background-color .15s, color .15s, transform .2s cubic-bezier(.3, 1.6, .5, 1); }
+.mob button[aria-pressed="true"] .tick { background: var(--signal); color: var(--on-signal); box-shadow: none; transform: scale(1.08); }
+.mob button[aria-pressed="true"] b { text-decoration: line-through; opacity: .6; }

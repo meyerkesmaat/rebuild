@@ -16,6 +16,7 @@ export default function Program() {
   const st = useStore();
   const { profile, today } = st;
   const c = profile.clearance, m = monday(c), cur = phase(profile, today);
+  const [name, setName] = useState(profile.name ?? "");
   const [hold, setHold] = useState(String(profile.holdKg || "")), [msg, setMsg] = useState(""), [hapt, setHapt] = useState(hapticsOn());
   const d = (x: string) => fmt(x, { day: "numeric", month: "short" });
   const blocks = [
@@ -48,6 +49,8 @@ export default function Program() {
     </section>
 
     <section className="card"><h2>Settings</h2>
+      <label className="field">Your name, for the greeting<input value={name} placeholder="First name" autoCapitalize="words" autoCorrect="off" maxLength={24}
+        onChange={e => setName(e.target.value)} onBlur={() => { const n = name.trim(); if (n !== (profile.name ?? "")) st.updateProfile({ name: n || undefined }); }} /></label>
       <div className="toggle"><b>Appearance</b><Seg<Theme> value={profile.theme} onChange={t => st.updateProfile({ theme: t })} label="Appearance" options={[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]]} /></div>
       <div className="toggle"><b>Muay Thai</b><Switch on={profile.mt} onChange={v => st.updateProfile({ mt: v })} label="Muay Thai is on" /></div>
       {hapticsSupported() && <div className="toggle"><b>Haptics</b>

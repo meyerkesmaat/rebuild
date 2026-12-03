@@ -22,6 +22,10 @@ export interface Profile {
   /** Your chosen replacement for an exercise marked "not in my gym". */
   replacements?: Record<string, string>;
   reminders?: Reminders;
+  /** First name for the greeting on Home. */
+  name?: string;
+  /** Milestones already celebrated (ids from home.ts). */
+  milestonesSeen?: string[];
 }
 
 export type ReminderKey = "weigh" | "streak" | "workout" | "food" | "checkin";

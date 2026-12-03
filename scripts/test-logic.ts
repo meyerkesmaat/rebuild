@@ -149,4 +149,19 @@ t("muay thai days and weekly recap", () => {
   assert.equal(r.prs[0].id, "latpd"); assert.equal(r.sleepMin, 450); assert.equal(r.steps, 10000);
 });
 t("every exercise has form cues", () => { for (const id of Object.keys(EX)) assert.ok(CUES[id]?.length >= 2, id); });
+import { blockProgress, coachLine, homeOrder, milestones, weekDots } from "../src/lib/home.ts";
+t("home: coach line, milestones, block progress, order", () => {
+  const date = "2027-01-11"; // Monday, Build 1 week 2, Pull
+  const c0 = ctx({ today: date, sessions: { a: ses("2027-01-04", "pull", { latpd: [[70, 10, 10], [62.5, 9, 10]] }) } });
+  assert.match(coachLine(c0), /Lat pulldown, neutral grip is ready to go up/);
+  assert.match(coachLine(c0, { syncedAt: 0, days: { [date]: { sleepMin: 300 } } }), /Short night \(5h 00m\)/);
+  assert.match(coachLine(ctx({ today: "2027-01-17" })), /Rest day/);
+  const sess: Record<string, Session> = {};
+  for (let i = 0; i < 10; i++) { const x = ses(addDays("2027-01-04", i), "legsA", { hack: [[i < 9 ? 75 : 80, 8]] }); sess[x.id] = x; }
+  const ids = milestones(ctx({ sessions: sess })).map(m => m.id);
+  assert.ok(ids.includes("w1") && ids.includes("w10") && ids.includes("r-hack-80") && !ids.includes("w25"), ids.join());
+  assert.deepEqual(blockProgress(ctx({ today: date })), { label: "Build 1 · week 2 of 6", detail: "Deload in 4 weeks", total: 6, done: 2 });
+  assert.equal(weekDots(ctx({ today: date })).filter(d => d.planned).length, 5);
+  assert.deepEqual(homeOrder(8, false, false)[0], "body"); assert.deepEqual(homeOrder(14, true, false)[0], "today");
+});
 console.log(`${n} checks passed (incl. Google Health parsing)`);
