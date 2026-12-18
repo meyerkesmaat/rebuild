@@ -5,10 +5,10 @@ import { addDays, daysBetween, fmt, monday, parse, todayIso, WD } from "../lib/d
 import { coachNotes, coachShort, DAYS, dayKey, estMinutes, EX, phase, r1, SHORT_MIN, sessionPlan, stepFor, targetRir, techText, thaiDay, warmupText, type Exercise, type PlanItem } from "../lib/program.ts";
 import { CUES } from "../lib/cues.ts";
 import { ThaiLog } from "../ui/cards.tsx";
-import { goodSet, history, plan, sessionPRs, sessionVolume, stalled, type Badge, type Plan } from "../lib/progression.ts";
+import { e1Trend, goodSet, history, plan, sessionPRs, sessionVolume, stalled, type Badge, type Plan } from "../lib/progression.ts";
 import type { Session } from "../lib/types.ts";
 import { useTimer } from "../ui/timer.tsx";
-import { clean, Confetti, Modal, Rate, Rich, Title } from "../ui/common.tsx";
+import { clean, Confetti, Modal, Rate, Rich, Sparkline, Title } from "../ui/common.tsx";
 import { RescheduleCard } from "../ui/cards.tsx";
 import { Collapse, CountUp, haptic, roll } from "../ui/motion.tsx";
 import { motion } from "framer-motion";
@@ -130,7 +130,7 @@ function WorkoutDay({ nav }: { nav: Nav }) {
       <div className="bar"><i style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
     </section>
     <ol className="ex">
-      {pl.map((p, i) => <ExerciseCard key={p.base} p={p} i={i} pl={pl} date={date} s={s} mut={mut}
+      {pl.map((p, i) => <ExerciseCard key={p.base} p={p} i={i} pl={pl} date={date} s={s} mut={mut} now={!s?.finishedAt && active[firstOpen]?.base === p.base}
         open={isOpen(p)} setOpen={v => setOpen(o => ({ ...o, [p.base]: v }))}
         onMove={dir => move(p, dir)}
         onComplete={() => { const nx = pl.slice(i + 1).find(q => !q.skipped && doneCount(s, q.id) < q.sets) ?? pl.find(q => !q.skipped && q.base !== p.base && doneCount(s, q.id) < q.sets); setOpen(o => ({ ...o, [p.base]: false, ...(nx ? { [nx.base]: true } : {}) })); }} />)}
@@ -192,9 +192,9 @@ function CheckinPrompt({ onDone }: { onDone: (c: { sleep: number; soreness: numb
   </section>;
 }
 
-interface CardProps { p: PlanItem; i: number; pl: PlanItem[]; date: string; s?: Session; mut: (fn: (x: Session) => void, delay?: number) => void; open: boolean; setOpen: (v: boolean) => void; onMove: (d: -1 | 1) => void; onComplete: () => void }
+interface CardProps { p: PlanItem; i: number; pl: PlanItem[]; date: string; s?: Session; mut: (fn: (x: Session) => void, delay?: number) => void; open: boolean; now?: boolean; setOpen: (v: boolean) => void; onMove: (d: -1 | 1) => void; onComplete: () => void }
 
-function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplete }: CardProps) {
+function ExerciseCard({ p, i, pl, date, s, mut, open, now, setOpen, onMove, onComplete }: CardProps) {
   const st = useStore(), timer = useTimer();
   const { profile } = st;
   const ex = p.ex, step = stepFor(profile, p.id), pg = plan(st.ctx, p, date), ph = phase(profile, date);
@@ -237,19 +237,29 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
     if (w === "") { haptic("tick"); setWheelK(k); return; }
     mut(x => { const a = ensure(x, k); a[k] = { ...a[k], w, r, done: true, t: Date.now() }; x.startedAt = x.startedAt ?? Date.now(); }, 200);
     haptic("success");
-    timer.start(ex.rest, ex.n);
+    // What's next, for the lock-screen timer: the next set of this exercise, or the next exercise.
+    const nx = pl.slice(i + 1).find(q => !q.skipped && doneCount(s, q.id) < q.sets);
+    const next = dn + 1 < p.sets ? `${ex.bo && p.sets > 1 ? "Back-off set" : `Set ${k + 2}`} · ${shownW(k + 1) ? shownW(k + 1) + " kg × " : ""}${logged[k + 1]?.r || pg.reps[k + 1] || ex.r[0]}`
+      : nx ? `Next: ${nx.ex.n}` : "Last exercise done";
+    timer.start(ex.rest, ex.n, next);
     if (dn + 1 >= p.sets) onComplete();
   };
 
   if (p.skipped) return <li className="exc skipped"><div className="row"><span><b>{ex.n}</b> <span className="muted small">· {p.dropped ? "dropped for time" : "skipped"}</span></span>
     {!p.dropped && <button className="link" onClick={() => mut(x => { delete x.skipped[p.base]; }, 100)}>Undo</button>}</div></li>;
 
-  return <li className="exc">
+  const top = logged.find(x => x.done);
+  // Your note from last time and the strength trend, shown when the card is open.
+  const lastNote = s?.notes?.[p.id] ? undefined : Object.values(st.sessions).filter(h => h.date < date && h.notes?.[p.id]?.trim()).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+  const trend = open ? e1Trend(st.sessions, p.id, date) : [], gain = trend.length >= 2 ? Math.round(trend[trend.length - 1] - trend[0]) : 0;
+  return <li className={"exc" + (complete ? " complete" : "") + (now ? " now" : "") + (open ? " open" : "")}>
     <button className="exh" aria-expanded={open} aria-haspopup="menu" onClick={() => { if (lp.current.fired) { lp.current.fired = false; return; } setOpen(!open); }}
       onPointerDown={lpStart} onPointerMove={lpMove} onPointerUp={lpEnd} onPointerLeave={lpEnd} onPointerCancel={lpEnd} onContextMenu={e => { e.preventDefault(); haptic("tap"); setMenu(true); }}>
-      <span><b>{ex.n}</b>{complete && <span className="donepill">done</span>}
-        <span className="exmeta">{p.sets} × {ex.r[0]}–{ex.r[1]}{pg.tRpe >= 10 ? "" : ` · RPE ${pg.tRpe}`}</span></span>
-      <span className="tr">{b && <span className={"pill " + b[0]}>{b[1]}</span>}</span>
+      <span className="exname">{complete ? <span className="exstate" aria-label="Done">✓</span> : now ? <span className="nowpill">Now</span> : null}
+        <span><b>{ex.n}</b>
+        <span className="exmeta">{complete && top ? `${dn}/${p.sets} sets · top ${top.w} kg × ${top.r}` : <>{p.sets} × {ex.r[0]}–{ex.r[1]}{pg.tRpe >= 10 ? "" : ` · RPE ${pg.tRpe}`}</>}</span></span></span>
+      <span className="tr">{!complete && b && <span className={"pill " + b[0]}>{b[1]}</span>}
+        <span className="dots" aria-label={`${Math.min(dn, p.sets)} of ${p.sets} sets done`}>{Array.from({ length: p.sets }, (_, k) => <i key={k} className={k < dn ? "on" : ""} />)}</span></span>
     </button>
     <Collapse open={open}>
       <div className={"target" + (pg.caution ? " cap" : "")}>
@@ -271,6 +281,11 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
         {ex.note && <p className="small muted">{ex.note}</p>}
         <p className="xs muted">Rest {Math.round((ex.rest / 60) * 10) / 10} min · warm-ups aren't logged</p>
       </Collapse>
+      {(lastNote || trend.length >= 2) && <div className="exinfo">
+        {lastNote && <p className="lastnote small"><b>Last note · {fmt(lastNote.date, { day: "numeric", month: "short" })}</b> {lastNote.notes[p.id]}</p>}
+        {trend.length >= 2 && <div className="row small" style={{ flexWrap: "nowrap" }}><span className="muted trendlbl">Strength · {trend.length} sessions</span>
+          <span className="row" style={{ gap: 8, flexWrap: "nowrap" }}><Sparkline pts={trend} label={`Estimated 1RM over the last ${trend.length} sessions`} /><b className={gain > 0 ? "upc" : "muted"}>{gain > 0 ? "+" : ""}{gain} kg</b></span></div>}
+      </div>}
       {(tech || warm || profile.machine[p.id]) && <div className="tools xs muted">
         {tech && <span className="pill warn">Last set: {ex.tech === "drop" ? "drop set" : "partials"}</span>}
         {warm && <span>Warm-up {warm}</span>}
@@ -324,7 +339,7 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
           <button className="link mut" onClick={() => { haptic("tap"); mut(x => { x.skipped = { ...x.skipped, [p.base]: true }; }, 100); }}>Skip today</button>
           {p.swappedFrom ? <button className="link mut" onClick={() => mut(x => { delete x.swaps[p.base]; }, 100)}>Back to {EX[p.swappedFrom].n}</button>
             : <button className="link mut" onClick={() => setReplace("swap")}>Swap today</button>}
-          <button className="link mut" onClick={() => setReplace("gym")}>Not in my gym</button>
+          <button className="link mut" onClick={() => setReplace("gym")}>Replace for good</button>
         </div>
       </div></Collapse>
     </Collapse>
@@ -338,7 +353,7 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, setOpen, onMove, onComplet
       <div className="menu" role="menu">
         {p.swappedFrom ? <button role="menuitem" onClick={() => { setMenu(false); mut(x => { delete x.swaps[p.base]; }, 100); }}>Back to {EX[p.swappedFrom].n}</button>
           : <button role="menuitem" onClick={() => { setMenu(false); setReplace("swap"); }}>Swap for today</button>}
-        <button role="menuitem" onClick={() => { setMenu(false); setReplace("gym"); }}>Not in my gym</button>
+        <button role="menuitem" onClick={() => { setMenu(false); setReplace("gym"); }}>Replace for good</button>
         <button role="menuitem" disabled={i === 0} onClick={() => { setMenu(false); haptic("tick"); onMove(-1); }}>Move up</button>
         <button role="menuitem" disabled={i === pl.length - 1} onClick={() => { setMenu(false); haptic("tick"); onMove(1); }}>Move down</button>
         <button role="menuitem" onClick={() => { setMenu(false); haptic("tap"); mut(x => { x.skipped = { ...x.skipped, [p.base]: true }; }, 100); }}>Skip today</button>
@@ -358,9 +373,9 @@ function ReplacementSheet({ mode, p, pl, onPick, onClose }: { mode: "swap" | "gy
   const suggested = (p.other && cands.includes(p.other)) ? p.other : cands.find(id => !!EX[id].c === !!ex.c) ?? cands[0];
   const ordered = [...cands].sort((a, b) => (a === suggested ? -1 : b === suggested ? 1 : 0) || (Number(!!EX[b].c === !!ex.c) - Number(!!EX[a].c === !!ex.c)) || EX[a].n.localeCompare(EX[b].n));
   const lastOf = (id: string) => { const h = Object.values(sessions).filter(s => (s.sets?.[id] || []).some(x => x.done)).sort((a, b) => (a.date < b.date ? 1 : -1))[0]; const x = h?.sets[id].find(y => y.done); return x ? `last ${x.w}×${x.r}` : ""; };
-  return <Modal label={mode === "swap" ? "Swap for today" : "Replace everywhere"} onClose={onClose}>
-    <div className="head"><h2>{mode === "swap" ? "Swap for today" : "Not in my gym"}</h2>
-      <p className="small muted">{mode === "swap" ? `Instead of ${ex.n}, just for this workout.` : `${ex.n} is replaced everywhere. Put it back under Program.`}</p></div>
+  return <Modal label={mode === "swap" ? "Swap for today" : "Replace for good"} onClose={onClose}>
+    <div className="head"><h2>{mode === "swap" ? "Swap for today" : "Replace for good"}</h2>
+      <p className="small muted">{mode === "swap" ? `Instead of ${ex.n}, just for this workout.` : `Don't like it, or your gym doesn't have it? ${ex.n} is replaced in every workout from now on. Put it back any time under Program → Replaced exercises.`}</p></div>
     {ordered.length ? <div className="menu" role="listbox">
       {ordered.map(id => <button key={id} role="option" aria-selected={false} onClick={() => onPick(id)}>
         <span><b>{EX[id].n}</b><br /><span className="xs muted">{EX[id].c ? "Big lift" : "Isolation"}{lastOf(id) ? " · " + lastOf(id) : ""}</span></span>

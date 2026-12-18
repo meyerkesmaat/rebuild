@@ -126,3 +126,22 @@ export function sessionPRs(sessions: Record<string, Session>, s: Session): { id:
 }
 export const sessionVolume = (s: Session) =>
   Object.values(s.sets || {}).flat().filter(goodSet).reduce((a, x) => a + Math.max(0, +x.w) * +x.r, 0);
+
+export interface PrRow { id: string; heaviest: { w: number; r: number; date: string }; best: { w: number; r: number; e1: number; date: string } }
+/** All-time bests per exercise: the heaviest set, and the set with the best estimated 1RM. */
+export function prBoard(sessions: Record<string, Session>): PrRow[] {
+  const out: Record<string, PrRow> = {};
+  for (const s of Object.values(sessions)) for (const [id, sets] of Object.entries(s.sets || {})) for (const x of sets.filter(goodSet)) {
+    const w = +x.w, r = +x.r, e = e1(Math.max(w, 1), r), cur = out[id];
+    if (!cur) { out[id] = { id, heaviest: { w, r, date: s.date }, best: { w, r, e1: e, date: s.date } }; continue; }
+    if (w > cur.heaviest.w || (w === cur.heaviest.w && r > cur.heaviest.r)) cur.heaviest = { w, r, date: s.date };
+    if (e > cur.best.e1) cur.best = { w, r, e1: e, date: s.date };
+  }
+  return Object.values(out);
+}
+
+/** Best estimated 1RM per session for one exercise, oldest first (for the mini chart on the exercise card). */
+export function e1Trend(sessions: Record<string, Session>, id: string, upToDate: string, n = 10): number[] {
+  return Object.values(sessions).filter(s => s.date <= upToDate && (s.sets?.[id] || []).some(goodSet)).sort((a, b) => (a.date < b.date ? -1 : 1))
+    .slice(-n).map(s => Math.max(...s.sets[id].filter(goodSet).map(x => e1(Math.max(+x.w, 1), +x.r))));
+}

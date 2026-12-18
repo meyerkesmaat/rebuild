@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useStore } from "../lib/store.tsx";
 import { addDays, fmt, monday, WD } from "../lib/dates.ts";
 import { DAYS, dayKey, EX, MUSCLES, sessionPlan, type Muscle } from "../lib/program.ts";
-import { e1, goodSet } from "../lib/progression.ts";
+import { e1, goodSet, prBoard } from "../lib/progression.ts";
 import type { Session } from "../lib/types.ts";
 import { LineChart, Title } from "../ui/common.tsx";
 
@@ -19,6 +19,11 @@ export default function Progress() {
   let best: { w: number; r: number; e: number } | null = null;
   hist.forEach(s => s.sets[cur!].filter(goodSet).forEach(x => { const e = e1(+x.w, +x.r); if (!best || e > best.e) best = { w: +x.w, r: +x.r, e }; }));
   const b = best as { w: number; r: number; e: number } | null;
+
+  // PR board: newest records first.
+  const prs = prBoard(sessions).filter(r => EX[r.id]).sort((a, b) => (a.best.date < b.best.date ? 1 : a.best.date > b.best.date ? -1 : EX[a.id].n.localeCompare(EX[b.id].n)));
+  const [allPrs, setAllPrs] = useState(false);
+  const recent = (d: string) => d >= addDays(today, -14);
 
   const [wkOff, setWkOff] = useState(0);
   const m = addDays(monday(today), wkOff * 7), vol: Partial<Record<Muscle, [number, number]>> = {};
@@ -48,6 +53,16 @@ export default function Progress() {
         {hist.some(s => s.notes?.[cur]) && <details><summary>Notes</summary>{hist.filter(s => s.notes?.[cur]).slice(0, 8).map(s => <p key={s.id} className="small"><b>{fmt(s.date)}:</b> {s.notes[cur]}</p>)}</details>}
       </> : <p className="muted small">Your lifts appear here once you log sets: every session per exercise, with an estimated one-rep max so you can see strength rise even when reps and weights change.</p>}
     </section>
+
+    {prs.length > 0 && <section className="card">
+      <div className="row"><h2>Personal records</h2><span className="xs muted">all-time best</span></div>
+      <div className="prboard">{(allPrs ? prs : prs.slice(0, 8)).map(r => <button key={r.id} onClick={() => { setExId(r.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+        <span className="n"><b>{EX[r.id].n}</b><span className="xs muted">{fmt(r.best.date, { day: "numeric", month: "short", year: "2-digit" })}{r.heaviest.w > r.best.w ? ` · heaviest ${r.heaviest.w} kg × ${r.heaviest.r}` : ""}</span></span>
+        <span className="v">{recent(r.best.date) && <span className="pill up">new</span>}{EX[r.id].bw ? <><b>{r.heaviest.w > 0 ? "+" : ""}{r.heaviest.w} kg × {r.heaviest.r}</b><span className="xs muted">bodyweight{r.heaviest.w ? " + added" : ""}</span></>
+          : <><b>{r.best.w} × {r.best.r}</b><span className="xs muted">≈ {Math.round(r.best.e1)} kg 1RM</span></>}</span>
+      </button>)}</div>
+      {prs.length > 8 && <button className="link" style={{ alignSelf: "flex-start" }} onClick={() => setAllPrs(!allPrs)}>{allPrs ? "Show less" : `All ${prs.length} exercises`}</button>}
+    </section>}
 
     <section className="card">
       <div className="row"><h2>Muscles trained</h2>

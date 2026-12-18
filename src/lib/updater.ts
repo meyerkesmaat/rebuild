@@ -5,7 +5,7 @@ import { CapacitorUpdater } from "@capgo/capacitor-updater";
 import { BUNDLE_VERSION } from "./native.ts";
 
 /** Bump this whenever native plugins or iOS settings change; then build and install a new app on the Mac. */
-export const NATIVE_API = 3; // 2: Browser plugin + URL scheme for Google sign-in, bounce. 3: bounce area follows the theme color
+export const NATIVE_API = 4; // 2: Browser plugin + URL scheme for Google sign-in, bounce. 3: bounce area follows the theme color. 4: lock-screen rest timer (Live Activity plugin + widget extension)
 export const UPDATE_MANIFEST = "https://meyerkesmaat.github.io/rebuild/native/version.json";
 
 interface Manifest { version: string; url: string; nativeApi: number }

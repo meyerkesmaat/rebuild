@@ -35,12 +35,12 @@ export function TodoBanner({ items, onGo }: { items: Todo[]; onGo: (t: Todo) => 
 }
 
 export function BodyCard({ date, foodOpen, setFoodOpen }: { date: string; foodOpen: boolean; setFoodOpen: (v: boolean) => void }) {
-  const { body, updateBody, today } = useStore();
+  const { body, updateBody, today, profile } = useStore();
   const e = body[date] || { date }, tags = e.tags || [];
   const [w, setW] = useState(""), [kcal, setKcal] = useState(""), [prot, setProt] = useState(""), [waist, setWaist] = useState(""), [msg, setMsg] = useState(""), [edit, setEdit] = useState(false);
   useEffect(() => { setKcal(e.kcal?.toString() ?? ""); setProt(e.p?.toString() ?? ""); setWaist(e.waist?.toString() ?? ""); }, [date, e.kcal, e.p, e.waist]);
   const tm = trendMap(body, today), st = streak(body, today), lw = lastWaist(body, date);
-  const waistDue = !lw || daysBetween(lw, date) >= 7 || !!e.waist;
+  const waistDue = !!profile.waistOn && (!lw || daysBetween(lw, date) >= 7 || !!e.waist);
 
   function saveW(raw = w) {
     const v = parseFloat(clean(raw));
@@ -51,7 +51,7 @@ export function BodyCard({ date, foodOpen, setFoodOpen }: { date: string; foodOp
     const k = kcal.trim() ? parseInt(clean(kcal), 10) : null, p = prot.trim() ? parseInt(clean(prot), 10) : null, wa = waist.trim() ? parseFloat(clean(waist)) : null;
     if ((k != null && !(k >= 300 && k <= 9000)) || (p != null && !(p >= 0 && p <= 500)) || (wa != null && !(wa >= 40 && wa <= 200))) { setMsg("Check the numbers: calories 300–9000, protein in grams, waist in cm."); return; }
     updateBody(date, x => {
-      const n = { ...x }; if (k == null) delete n.kcal; else n.kcal = k; if (p == null) delete n.p; else n.p = p; if (wa == null) delete n.waist; else n.waist = Math.round(wa * 10) / 10; return n;
+      const n = { ...x }; if ((k ?? undefined) !== x.kcal || (p ?? undefined) !== x.p) delete n.foodSrc; if (k == null) delete n.kcal; else n.kcal = k; if (p == null) delete n.p; else n.p = p; if (wa == null) delete n.waist; else n.waist = Math.round(wa * 10) / 10; return n;
     }, 100);
     haptic("tap"); setMsg("Saved");
   }
@@ -81,6 +81,7 @@ export function BodyCard({ date, foodOpen, setFoodOpen }: { date: string; foodOp
           <label className="field">Calories<NumInput className="num" unit="kcal" placeholder="kcal" title="Calories today" value={kcal} onChange={setKcal} /></label>
           <label className="field">Protein, g<NumInput className="num" unit="g" placeholder="g" title="Protein today" value={prot} onChange={setProt} /></label>
         </div>
+        {e.foodSrc === "fitbit" && <p className="xs muted">From your Fitbit food log, kept up to date. Type your own numbers to override.</p>}
         {!e.p && <div className="toggle"><span className="small"><b>Hit 120 g protein</b></span>
           <Switch on={!!e.pOk} onChange={v => updateBody(date, x => ({ ...x, pOk: v }))} label="Hit 120 grams of protein" /></div>}
         {waistDue && <div className="row start"><span className="small"><b>Waist</b> <span className="muted">weekly</span></span>

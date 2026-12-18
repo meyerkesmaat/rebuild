@@ -6,7 +6,7 @@
 import { CapacitorHttp } from "@capacitor/core";
 import { Browser } from "@capacitor/browser";
 import { addDays } from "./dates.ts";
-import { dateOf, firstNumber, pad, type Civil } from "./ghParse.ts";
+import { dateOf, firstNumber, pad, sumNutrition, type Civil } from "./ghParse.ts";
 
 const API = "https://health.googleapis.com/v4/users/me";
 const AUTH = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -18,7 +18,8 @@ const redirectFor = (c: GhConfig) => (c.clientSecret ? WEB_REDIRECT : REDIRECT);
 const SCOPES = [
   "https://www.googleapis.com/auth/googlehealth.sleep.readonly",
   "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
-  "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly"
+  "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",
+  "https://www.googleapis.com/auth/googlehealth.nutrition.readonly"
 ];
 const K = { cfg: "rebuild-gh-config", tok: "rebuild-gh-tokens", data: "rebuild-gh-data", pending: "rebuild-gh-pending" };
 
@@ -43,6 +44,8 @@ export const setConfig = (c: GhConfig | null) => { write(K.cfg, c); emit(); };
 export const getData = () => read<GhData>(K.data);
 export function status(): GhStatus { if (!getConfig()?.clientId) return "no-config"; return read<Tokens>(K.tok)?.refresh ? "connected" : "disconnected"; }
 export let lastError = "";
+/** Set when food logs can't be read because the sign-in predates the food permission: connect again to fix. */
+export let foodNeedsReconnect = false;
 
 // ---- PKCE sign-in ----
 const b64url = (buf: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -126,7 +129,7 @@ const civilRange = (from: string, toExclusive: string) => {
 async function listAll(dataType: string, filter: string, pageSize: number, maxPages = 4) {
   const out: Record<string, unknown>[] = []; let token = "";
   for (let i = 0; i < maxPages; i++) {
-    const q = `?page_size=${pageSize}&filter=${encodeURIComponent(filter)}${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`;
+    const q = `?page_size=${pageSize}${filter ? `&filter=${encodeURIComponent(filter)}` : ""}${token ? `&pageToken=${encodeURIComponent(token)}` : ""}`;
     const d = await api("GET", `/dataTypes/${dataType}/dataPoints${q}`);
     out.push(...((d.dataPoints as Record<string, unknown>[]) ?? []));
     token = (d.nextPageToken as string) ?? ""; if (!token) break;
@@ -175,6 +178,17 @@ export function sync(force = false): Promise<GhData | null> {
         if (k && g > 0 && day(k).weightKg == null) day(k).weightKg = Math.round(g / 100) / 10; // first reading of the day
       }
     });
+    // Food you log in the Fitbit app. The filter field for nutrition logs isn't documented, so try civil time,
+    // then physical time, then an unfiltered list.
+    try {
+      let pts: Record<string, unknown>[] | null = null;
+      for (const f of [`nutrition_log.interval.civil_start_time >= "${from}"`, `nutrition_log.interval.start_time >= "${from}T00:00:00Z"`, ""]) {
+        try { pts = f ? await listAll("nutrition-log", f, 100, 6) : await listAll("nutrition-log", "", 100, 8); break; }
+        catch (e) { if (String(e).includes("MISSING_OAUTH_SCOPE") || String(e).includes("PERMISSION_DENIED") || String(e).includes("insufficient")) throw e; }
+      }
+      foodNeedsReconnect = false;
+      for (const [d, v] of Object.entries(sumNutrition(pts ?? [], from))) if (v.kcal > 0) { day(d).foodKcal = v.kcal; if (v.protein > 0) day(d).protein = v.protein; }
+    } catch (e) { foodNeedsReconnect = /MISSING_OAUTH_SCOPE|PERMISSION_DENIED|insufficient/i.test(String(e)); if (!foodNeedsReconnect) errors.push(explain(e)); }
     const got = Object.keys(days).length > 0;
     lastError = got ? "" : errors[0] ?? "";
     if (errors.some(e => e.includes("expired"))) lastError = "Your Google sign-in expired. Connect again.";

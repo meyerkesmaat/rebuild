@@ -52,6 +52,7 @@ export default function Program() {
       <label className="field">Your name, for the greeting<input value={name} placeholder="First name" autoCapitalize="words" autoCorrect="off" maxLength={24}
         onChange={e => setName(e.target.value)} onBlur={() => { const n = name.trim(); if (n !== (profile.name ?? "")) st.updateProfile({ name: n || undefined }); }} /></label>
       <div className="toggle"><b>Appearance</b><Seg<Theme> value={profile.theme} onChange={t => st.updateProfile({ theme: t })} label="Appearance" options={[["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]]} /></div>
+      <div className="toggle"><span><b>Weekly waist</b><br /><span className="xs muted">Measure at the navel once a week</span></span><Switch on={!!profile.waistOn} onChange={v => st.updateProfile({ waistOn: v })} label="Weekly waist measurement" /></div>
       <div className="toggle"><b>Muay Thai</b><Switch on={profile.mt} onChange={v => st.updateProfile({ mt: v })} label="Muay Thai is on" /></div>
       {hapticsSupported() && <div className="toggle"><b>Haptics</b>
         <span className="row" style={{ flexWrap: "nowrap", gap: 10 }}>
@@ -65,9 +66,9 @@ export default function Program() {
       <div className="row start"><label className="field" style={{ flex: 1 }}>Weight to hold until {d(buildStart(profile))}, kg<NumInput decimal unit="kg" value={hold} title="Weight to hold" onChange={setHold} /></label>
         <button className="btn ghost sm" style={{ alignSelf: "flex-end" }} onClick={() => { const v = parseFloat(clean(hold)); if (!(v > 30 && v < 250)) { setMsg("Enter a weight in kg."); return; } st.updateProfile({ holdKg: Math.round(v * 10) / 10 }); setMsg("Saved."); }}>Save</button></div>
       {msg && <p className="small" role="status">{msg}</p>}
-      <div className="stack"><b>Not in my gym</b>
+      <div className="stack"><b>Replaced exercises</b>
         {outs.length ? outs.map(id => <div className="row small" key={id}><span>{EX[id].n}{profile.replacements?.[id] && EX[profile.replacements[id]] ? <span className="muted"> → {EX[profile.replacements[id]].n}</span> : null}</span><button className="link" onClick={() => { const u = { ...profile.unavailable }; delete u[id]; const rp = { ...profile.replacements }; delete rp[id]; st.updateProfile({ unavailable: u, replacements: rp }); }}>Put back</button></div>)
-          : <p className="xs muted">None. Use “More” on an exercise.</p>}</div>
+          : <p className="xs muted">None. Long-press an exercise (or “More”) → Replace for good.</p>}</div>
       {(steps.length > 0 || machines.length > 0) && <div className="stack"><b>Your exercise settings</b>
         {[...new Set([...steps, ...machines])].map(id => <div className="row small" key={id}><span>{EX[id].n}</span><span className="muted">{profile.steps[id] ? `step ${profile.steps[id]} kg` : ""}{profile.steps[id] && profile.machine[id] ? " · " : ""}{profile.machine[id] ?? ""}</span></div>)}</div>}
       {Object.keys(profile.overrides || {}).length > 0 && <button className="link mut" style={{ alignSelf: "flex-start" }} onClick={() => st.updateProfile({ overrides: {} })}>Reset moved and skipped days</button>}

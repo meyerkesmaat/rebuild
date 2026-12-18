@@ -7,6 +7,7 @@ import { compressImage } from "../lib/image.ts";
 import type { PhotoMeta } from "../lib/types.ts";
 import { clean, LineChart, Modal, Seg, Sparkline, Title } from "../ui/common.tsx";
 import { NumInput } from "../ui/numpad.tsx";
+import { haptic } from "../ui/motion.tsx";
 import { useHealth } from "../lib/useHealth.ts";
 import { fmtSleep, type GhDay } from "../lib/googleHealth.ts";
 
@@ -78,12 +79,12 @@ export default function Body() {
       </div>
     </section>
 
-    <section className="card">
+    {profile.waistOn && <section className="card">
       <div className="row"><h2>Waist</h2>{lw && <span className="muted small">{body[lw].waist} cm · {fmt(lw, { day: "numeric", month: "short" })}</span>}</div>
       <p className="small">{waistTxt}</p>
       <div className="row start"><NumInput className="num" decimal unit="cm" placeholder="cm" value={waistIn} title="Waist today" label="Waist today in cm" onChange={setWaistIn} />
         <button className="btn ghost sm" onClick={() => { const w = parseFloat(clean(waistIn)); if (!(w >= 40 && w <= 200)) { setMsg("Enter your waist in cm, for example 78.5."); return; } st.updateBody(today, x => ({ ...x, waist: Math.round(w * 10) / 10 }), 100); setWaistIn(""); setMsg("Waist saved."); }}>Save today</button></div>
-    </section>
+    </section>}
     {msg && <p className="status" role="status">{msg}</p>}
 
     <Activity />
@@ -112,8 +113,31 @@ function Full({ id, label }: { id: string; label: string }) {
   return <figure>{src ? <img src={src} alt={label} /> : <div style={{ aspectRatio: "3/4", background: "var(--field)", borderRadius: 12 }} />}<figcaption>{label}</figcaption></figure>;
 }
 
+/** Before/after: the older photo on top, cut off at the handle; drag anywhere on the picture to move it. */
+function CompareSlider({ before, after }: { before: PhotoMeta; after: PhotoMeta }) {
+  const { getPhoto } = useStore();
+  const [a, setA] = useState<string | null>(null), [b, setB] = useState<string | null>(null), [x, setX] = useState(50);
+  const box = useRef<HTMLDivElement>(null), dragging = useRef(false), lastTick = useRef(50);
+  useEffect(() => { let on = true; getPhoto(before.id).then(d => { if (on) setA(d); }); getPhoto(after.id).then(d => { if (on) setB(d); }); return () => { on = false; }; }, [before.id, after.id, getPhoto]);
+  const move = (clientX: number) => {
+    const r = box.current?.getBoundingClientRect(); if (!r) return;
+    const v = Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100)); setX(v);
+    if (Math.abs(v - lastTick.current) >= 10) { lastTick.current = v; haptic("tick"); }
+  };
+  return <div className="slider" ref={box} role="slider" aria-label="Before and after" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(x)} tabIndex={0}
+    onKeyDown={e => { if (e.key === "ArrowLeft") setX(v => Math.max(0, v - 5)); if (e.key === "ArrowRight") setX(v => Math.min(100, v + 5)); }}
+    onPointerDown={e => { dragging.current = true; (e.target as HTMLElement).setPointerCapture?.(e.pointerId); move(e.clientX); }}
+    onPointerMove={e => { if (dragging.current) move(e.clientX); }} onPointerUp={() => { dragging.current = false; }} onPointerCancel={() => { dragging.current = false; }}>
+    {b ? <img src={b} alt={`After, ${fmt(after.date)}`} draggable={false} /> : <div className="ph" />}
+    {a && <img className="top" src={a} alt={`Before, ${fmt(before.date)}`} draggable={false} style={{ clipPath: `inset(0 ${100 - x}% 0 0)` }} />}
+    <div className="handle" style={{ left: `${x}%` }} aria-hidden="true"><span>‹ ›</span></div>
+    <span className="tag l">{fmt(before.date, { day: "numeric", month: "short" })}</span><span className="tag r">{fmt(after.date, { day: "numeric", month: "short" })}</span>
+  </div>;
+}
+
 function Photos() {
   const st = useStore();
+  const [view, setView] = useState<"slider" | "side">("slider");
   const [pose, setPose] = useState<PhotoMeta["pose"]>("front"), [sel, setSel] = useState<string[]>([]), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [confirm, setConfirm] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const toggle = (id: string) => setSel(s => (s.includes(id) ? s.filter(x => x !== id) : [...s.slice(-1), id]));
@@ -135,8 +159,9 @@ function Photos() {
       <div className="photos">{metas.map(m => <Thumb key={m.id} meta={m} selected={sel.includes(m.id)} onClick={() => toggle(m.id)} />)}</div>
     </> : <p className="small muted">Your first photo becomes the baseline.</p>}
     {pair.length === 2 && <Modal label="Compare photos" onClose={() => setSel([])}>
-      <h2>{daysBetween(pair[0].date, pair[1].date)} days apart</h2>
-      <div className="compare">{pair.map(m => <Full key={m.id} id={m.id} label={`${fmt(m.date)} · ${m.pose}`} />)}</div>
+      <div className="row"><h2>{daysBetween(pair[0].date, pair[1].date)} days apart</h2><Seg value={view} onChange={setView} label="Compare view" options={[["slider", "Slider"], ["side", "Side by side"]]} /></div>
+      {view === "slider" ? <CompareSlider before={pair[0]} after={pair[1]} />
+        : <div className="compare">{pair.map(m => <Full key={m.id} id={m.id} label={`${fmt(m.date)} · ${m.pose}`} />)}</div>}
       <div className="row"><button className="btn" onClick={() => setSel([])}>Close</button>
         <span className="row start">{pair.map(m => <button key={m.id} className="link mut" onClick={() => setConfirm(m.id)}>Delete {fmt(m.date, { day: "numeric", month: "short" })}</button>)}</span></div>
       {confirm && <div className="card flat"><p className="small">Delete this photo for good? It can't be undone.</p>

@@ -17,6 +17,8 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		7A1B2C3D4E5F60718293A4B6 /* ViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B2C3D4E5F60718293A4B5 /* ViewController.swift */; };
 		8410C170B4894CCEB76D09EA /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FA28BAC7984459E85937A47 /* SceneDelegate.swift */; };
+		7A1B2C3D4E5F60718293A4C2 /* RestTimerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B2C3D4E5F60718293A4C1 /* RestTimerPlugin.swift */; };
+		7A1B2C3D4E5F60718293A4C4 /* RestTimerAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1B2C3D4E5F60718293A4C3 /* RestTimerAttributes.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -31,6 +33,8 @@
 		504EC3131FED79650016851F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		7A1B2C3D4E5F60718293A4B5 /* ViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewController.swift; sourceTree = "<group>"; };
+		7A1B2C3D4E5F60718293A4C1 /* RestTimerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestTimerPlugin.swift; sourceTree = "<group>"; };
+		7A1B2C3D4E5F60718293A4C3 /* RestTimerAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RestTimerAttributes.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		B8CD790430C070C0005D3A92 /* App.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = App.entitlements; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -78,6 +82,8 @@
 				2FAD9762203C412B000D30F8 /* config.xml */,
 				50B271D01FEDC1A000F3C39B /* public */,
 				1FA28BAC7984459E85937A47 /* SceneDelegate.swift */,
+				7A1B2C3D4E5F60718293A4C1 /* RestTimerPlugin.swift */,
+				7A1B2C3D4E5F60718293A4C3 /* RestTimerAttributes.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -166,6 +172,8 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				7A1B2C3D4E5F60718293A4B6 /* ViewController.swift in Sources */,
 				8410C170B4894CCEB76D09EA /* SceneDelegate.swift in Sources */,
+				7A1B2C3D4E5F60718293A4C2 /* RestTimerPlugin.swift in Sources */,
+				7A1B2C3D4E5F60718293A4C4 /* RestTimerAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

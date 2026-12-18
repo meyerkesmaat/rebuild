@@ -5,6 +5,8 @@ import { useHealth } from "../lib/useHealth.ts";
 import { WD } from "../lib/dates.ts";
 import { streak } from "../lib/body.ts";
 import { blockProgress, milestones, PROTEIN_GOAL, STEP_GOAL, weekDots } from "../lib/home.ts";
+import { monthRecap } from "../lib/recap.ts";
+import { EX } from "../lib/program.ts";
 import { Confetti } from "./common.tsx";
 import { EASE, haptic, motionOK } from "./motion.tsx";
 
@@ -106,4 +108,29 @@ export function RestDayCard({ title, text }: { title: string; text: string }) {
     <ul className="mob">{MOBILITY.map(([n, d], i) => <li key={n}><button aria-pressed={done.includes(i)} onClick={() => toggle(i)}><span className="tick" aria-hidden="true">✓</span><span><b>{n}</b> <span className="muted">· {d}</span></span></button></li>)}</ul>
     <p className="xs muted">{steps != null ? `${steps.toLocaleString("en-GB")} of ${STEP_GOAL.toLocaleString("en-GB")} steps` : `Walk: aim for ${STEP_GOAL.toLocaleString("en-GB")} steps`} · protein {prot ? `${prot} of ${PROTEIN_GOAL} g` : `${PROTEIN_GOAL} g today`}</p>
   </>;
+}
+
+/** First days of a new month: how last month went. Tap "Got it" to hide it until next month. */
+export function MonthCard() {
+  const st = useStore(), today = st.today;
+  const [y, m] = today.split("-").map(Number), month = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+  const key = "rebuild-month-seen-" + month;
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
+  if (hidden || +today.slice(8) > 3) return null;
+  const r = monthRecap(st.ctx, month);
+  if (!r.workouts) return null;
+  const name = new Date(y, m - 2, 15).toLocaleDateString("en-GB", { month: "long" });
+  return <section className="card">
+    <div className="row"><h2>{name} in review</h2><span className="pill up">month</span></div>
+    <div className="stats">
+      <div className="stat"><b>{r.workouts}</b><span>workouts</span></div>
+      <div className="stat"><b>{r.prs}</b><span>records</span></div>
+      <div className="stat"><b>{r.trend != null ? `${r.trend >= 0 ? "+" : ""}${r.trend.toFixed(1)}` : "–"}</b><span>kg trend</span></div>
+    </div>
+    {r.lifts.length > 0 && <div className="stack" style={{ gap: 4 }}>{r.lifts.map(l => <div key={l.id} className="row small" style={{ flexWrap: "nowrap" }}>
+      <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{EX[l.id]?.n.split(",")[0]}</span>
+      <span style={{ flex: "none" }}><span className="muted">{l.from} → </span><b className={l.to > l.from ? "upc" : ""}>{l.to} kg</b> <span className="xs muted">1RM</span></span></div>)}</div>}
+    {r.waist != null && <p className="small muted">Waist {r.waist >= 0 ? "+" : ""}{r.waist.toFixed(1)} cm</p>}
+    <button className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={() => { haptic("tap"); setHidden(true); try { localStorage.setItem(key, "1"); } catch { /* ignore */ } }}>Got it</button>
+  </section>;
 }

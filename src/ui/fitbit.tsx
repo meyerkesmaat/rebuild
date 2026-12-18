@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { connect, disconnect, getConfig, lastError, REDIRECT, setConfig, sync, WEB_REDIRECT } from "../lib/googleHealth.ts";
+import { connect, disconnect, foodNeedsReconnect, getConfig, lastError, setConfig, sync, WEB_REDIRECT } from "../lib/googleHealth.ts";
 import { useHealth } from "../lib/useHealth.ts";
 import { isNative } from "../lib/native.ts";
 import { Collapse, haptic } from "./motion.tsx";
@@ -28,8 +28,10 @@ export function FitbitCard() {
       <p className="small muted">{daysWith ? `${daysWith} days of data · synced ${ago === 0 ? "just now" : ago + " min ago"}` : "Connected. Waiting for the first sync."}</p>
       <div className="row start"><button className="btn ghost sm" disabled={busy} onClick={doSync}>{busy ? "Syncing…" : "Sync now"}</button>
         <button className="link mut" onClick={() => { haptic("tap"); disconnect(); setMsg("Disconnected."); }}>Disconnect</button></div>
+      {foodNeedsReconnect && <div className="stall"><span className="small"><b>Food log not allowed yet.</b> Add the food permission in Google Cloud (Data Access → googlehealth.nutrition.readonly), then connect again.</span>
+        <button className="link" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={doConnect}>Connect again</button></div>}
     </> : <>
-      <p className="small muted">Sleep, steps, active calories, resting heart rate and Fitbit scale weigh-ins, through Google Health.</p>
+      <p className="small muted">Sleep, steps, active calories, resting heart rate, Fitbit scale weigh-ins and your Fitbit food log, through Google Health.</p>
       {status === "no-config" && <label className="field">OAuth client ID (iOS)<input value={clientId} onChange={e => setClientId(e.target.value)} placeholder="1234-abc.apps.googleusercontent.com" autoCapitalize="off" autoCorrect="off" spellCheck={false} /></label>}
       <button className="btn sm" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={doConnect}>{busy ? "Opening…" : "Connect with Google"}</button>
       {status === "disconnected" && <button className="link mut" style={{ alignSelf: "flex-start" }} onClick={() => { setConfig(null); setClientId(""); }}>Change client ID</button>}

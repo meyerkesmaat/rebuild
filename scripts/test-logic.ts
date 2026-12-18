@@ -164,4 +164,23 @@ t("home: coach line, milestones, block progress, order", () => {
   assert.equal(weekDots(ctx({ today: date })).filter(d => d.planned).length, 5);
   assert.deepEqual(homeOrder(8, false, false)[0], "body"); assert.deepEqual(homeOrder(14, true, false)[0], "today");
 });
+import { sumNutrition } from "../src/lib/ghParse.ts";
+t("fitbit food log adds up per day", () => {
+  const log = (date: string, kcal: number, protein?: number) => ({ nutritionLog: { interval: { civilStartTime: { date: { year: 2026, month: +date.slice(5, 7), day: +date.slice(8) }, time: { hours: 12 } } }, energy: { kcal }, nutrients: protein ? [{ nutrient: "SODIUM", quantity: { grams: 1 } }, { nutrient: "PROTEIN", quantity: { grams: protein } }] : [] } });
+  const r = sumNutrition([log("2026-12-10", 650.4, 45), log("2026-12-10", 820, 52.6), log("2026-12-11", 300), log("2026-11-30", 999, 99), { steps: {} }], "2026-12-01");
+  assert.deepEqual(r, { "2026-12-10": { kcal: 1470, protein: 98 }, "2026-12-11": { kcal: 300, protein: 0 } });
+});
+import { e1Trend, prBoard } from "../src/lib/progression.ts";
+import { monthRecap } from "../src/lib/recap.ts";
+t("PR board, trend and monthly summary", () => {
+  const a = ses("2026-10-20", "legsA", { hack: [[90, 8]] }), b = ses("2026-11-03", "legsA", { hack: [[100, 6], [90, 10]] }), c = ses("2026-11-17", "legsA", { hack: [[100, 8]] });
+  const all = { [a.id]: a, [b.id]: b, [c.id]: c };
+  const row = prBoard(all).find(r => r.id === "hack")!;
+  assert.deepEqual(row.heaviest, { w: 100, r: 8, date: "2026-11-17" }); assert.equal(row.best.date, "2026-11-17");
+  assert.equal(e1Trend(all, "hack", "2026-11-30").length, 3);
+  const body: Ctx["body"] = { "2026-11-02": { date: "2026-11-02", w: 67, waist: 80 }, "2026-11-28": { date: "2026-11-28", w: 68, waist: 80.5 } };
+  const m = monthRecap(ctx({ sessions: all, body }), "2026-11");
+  assert.equal(m.workouts, 2); assert.ok(m.prs >= 1); assert.equal(m.waist, 0.5); assert.ok(m.trend! > 0);
+  assert.deepEqual(m.lifts, [{ id: "hack", from: 114, to: 127 }]);
+});
 console.log(`${n} checks passed (incl. Google Health parsing)`);

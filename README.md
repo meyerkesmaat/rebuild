@@ -113,7 +113,7 @@ The Fitbit Web API was shut down in November 2026; its successor is the [Google 
 2. Go to https://console.cloud.google.com, create a project (e.g. "Rebuild").
 3. Enable the API: https://console.developers.google.com/apis/library/health.googleapis.com → **Enable**.
 4. **Google Auth Platform → Branding**: app name "Rebuild", your email as support and developer contact. **Audience**: User type **External**; add your own Google address under **Test users**.
-5. **Data Access → Add or remove scopes**: search "Google Health API" and add `googlehealth.sleep.readonly`, `googlehealth.activity_and_fitness.readonly` and `googlehealth.health_metrics_and_measurements.readonly`.
+5. **Data Access → Add or remove scopes**: search "Google Health API" and add `googlehealth.sleep.readonly`, `googlehealth.activity_and_fitness.readonly`, `googlehealth.health_metrics_and_measurements.readonly` and `googlehealth.nutrition.readonly` (food log: calories and protein).
 6. **Clients → Create client → Application type: iOS**, bundle ID `nl.meyerkesmaat.rebuild`. Copy the **client ID** (ends in `.apps.googleusercontent.com`).
 7. In the iPhone app: **Program → Fitbit**, paste the client ID, tap **Connect with Google**.
 

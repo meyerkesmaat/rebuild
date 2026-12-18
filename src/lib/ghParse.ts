@@ -1,7 +1,8 @@
 // Pure helpers for Google Health API responses (no native imports, so they can be unit-tested in Node).
 import { addDays } from "./dates.ts";
 
-export interface GhDay { steps?: number; kcal?: number; sleepMin?: number; rhr?: number; weightKg?: number }
+/** kcal = active energy burned; foodKcal/protein = what you logged as food (Fitbit app). */
+export interface GhDay { steps?: number; kcal?: number; sleepMin?: number; rhr?: number; weightKg?: number; foodKcal?: number; protein?: number }
 export interface GhData { days: Record<string, GhDay>; syncedAt: number }
 
 export type Civil = string | { date?: { year: number; month: number; day: number } } | { year: number; month: number; day: number } | undefined;
@@ -19,6 +20,22 @@ export function firstNumber(o: unknown): number | null {
   if (typeof o === "string" && o.trim() !== "" && !isNaN(+o)) return +o;
   if (typeof o === "object") for (const v of Object.values(o as object)) { const n = firstNumber(v); if (n != null) return n; }
   return null;
+}
+
+/** Adds up food logs (nutrition-log data points) per day: calories from energy.kcal, protein from the nutrients list. */
+export function sumNutrition(points: Record<string, unknown>[], from: string): Record<string, { kcal: number; protein: number }> {
+  const out: Record<string, { kcal: number; protein: number }> = {};
+  for (const p of points) {
+    const n = p.nutritionLog as { interval?: { civilStartTime?: Civil; startTime?: string }; energy?: { kcal?: number | string }; nutrients?: { nutrient?: string; quantity?: { grams?: number | string } }[] } | undefined;
+    if (!n) continue;
+    const d = dateOf(n.interval?.civilStartTime) ?? n.interval?.startTime?.slice(0, 10);
+    if (!d || d < from) continue;
+    const e = out[d] ??= { kcal: 0, protein: 0 };
+    e.kcal += Number(n.energy?.kcal) || 0;
+    for (const x of n.nutrients ?? []) if (x.nutrient === "PROTEIN") e.protein += Number(x.quantity?.grams) || 0;
+  }
+  for (const v of Object.values(out)) { v.kcal = Math.round(v.kcal); v.protein = Math.round(v.protein); }
+  return out;
 }
 
 /** Sleep minutes → the 1–5 sleep score used in the pre-workout check-in. */

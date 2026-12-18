@@ -22,6 +22,8 @@ export interface Profile {
   /** Your chosen replacement for an exercise marked "not in my gym". */
   replacements?: Record<string, string>;
   reminders?: Reminders;
+  /** Weekly waist measurement: off unless turned on under Program. */
+  waistOn?: boolean;
   /** First name for the greeting on Home. */
   name?: string;
   /** Milestones already celebrated (ids from home.ts). */
@@ -81,6 +83,8 @@ export interface BodyEntry {
   waist?: number;
   /** Muay Thai that day: how hard it was, or skipped. */
   thai?: "light" | "hard" | "skip";
+  /** "fitbit" when calories and protein came from the Fitbit food log (typing your own clears it). */
+  foodSrc?: string;
   /** Where the weight came from when it wasn't typed in, e.g. "fitbit". */
   src?: string;
   updated?: number;

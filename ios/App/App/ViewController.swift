@@ -11,6 +11,8 @@ class ViewController: CAPBridgeViewController {
 
     override func capacitorDidLoad() {
         super.capacitorDidLoad()
+        // Lock-screen rest timer (Live Activity), started from JS: src/lib/liveTimer.ts
+        bridge?.registerPluginInstance(RestTimerPlugin())
         guard let webView = webView else { return }
         let scrollView = webView.scrollView
         scrollView.bounces = true

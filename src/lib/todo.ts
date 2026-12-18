@@ -19,6 +19,6 @@ export function todoItems(ctx: Ctx, date: string, checkinDue = false): Todo[] {
   if (!e.kcal) items.push({ kind: "food", title: "Calories", detail: "Your total for the day, before bed" });
   if (!e.p && !e.pOk) items.push({ kind: "food", title: "Protein", detail: "Grams, or tick the 120 g check" });
   const lw = lastWaist(body, date);
-  if (!lw || daysBetween(lw, date) >= 7) items.push({ kind: "food", title: "Waist", detail: "Weekly measurement at the navel" });
+  if (profile.waistOn && (!lw || daysBetween(lw, date) >= 7)) items.push({ kind: "food", title: "Waist", detail: "Weekly measurement at the navel" });
   return items;
 }

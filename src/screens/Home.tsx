@@ -10,7 +10,7 @@ import { coachLine, homeOrder, type HomeCard } from "../lib/home.ts";
 import { useHealth } from "../lib/useHealth.ts";
 import { BodyCard, CheckinCard, RecapCard, RescheduleCard, ThaiLog, TodoBanner } from "../ui/cards.tsx";
 import { Sparkline, Title } from "../ui/common.tsx";
-import { BlockLine, MilestoneCard, RestDayCard, Rise, RingsCard, useOpening, WeekCard } from "../ui/home.tsx";
+import { BlockLine, MilestoneCard, MonthCard, RestDayCard, Rise, RingsCard, useOpening, WeekCard } from "../ui/home.tsx";
 
 export default function Home({ nav }: { nav: Nav }) {
   const st = useStore(), { data: gh } = useHealth();
@@ -60,6 +60,7 @@ export default function Home({ nav }: { nav: Nav }) {
   const blocks: ReactNode[] = [
     <TodoBanner key="todo" items={todos} onGo={onGo} />,
     <MilestoneCard key="ms" />,
+    <MonthCard key="month" />,
     <RescheduleCard key="res" />,
     ...order.map(k => <div key={k} className="stackitem">{cards[k]}</div>),
     thaiDay(profile, today) ? (dk === "mt" ? null : <ThaiLog key="thai" date={today} />) : thaiDay(profile, addDays(today, -1)) ? <ThaiLog key="thai" date={addDays(today, -1)} /> : null,

@@ -58,11 +58,17 @@ export default function App() {
     apply(); mq.addEventListener("change", apply); return () => mq.removeEventListener("change", apply);
   }, [st.profile.theme]);
 
-  // iPhone app: Fitbit weigh-ins fill days you haven't weighed in yourself.
+  // iPhone app: Fitbit weigh-ins fill days you haven't weighed in yourself, and food logged in the Fitbit app
+  // fills calories and protein (kept up to date until you type your own numbers for that day).
   const health = useHealth(), { body, updateBody } = st;
   useEffect(() => {
     if (!health.data || !st.loaded) return;
-    for (const [d, v] of Object.entries(health.data.days)) if (v.weightKg && !body[d]?.w) updateBody(d, x => ({ ...x, w: v.weightKg, src: "fitbit" }), 500);
+    for (const [d, v] of Object.entries(health.data.days)) {
+      if (v.weightKg && !body[d]?.w) updateBody(d, x => ({ ...x, w: v.weightKg, src: "fitbit" }), 500);
+      const e = body[d], ours = !e?.kcal || e.foodSrc === "fitbit";
+      if (v.foodKcal && ours && (e?.kcal !== v.foodKcal || (v.protein && e?.p !== v.protein)))
+        updateBody(d, x => ({ ...x, kcal: v.foodKcal, ...(v.protein ? { p: v.protein } : {}), foodSrc: "fitbit" }), 500);
+    }
   }, [health.data, st.loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // iPhone app: keep the on-device reminders in line with what's still open today.
