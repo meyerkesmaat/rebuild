@@ -20,6 +20,8 @@ export interface UpdateInfo {
   state: UpdateState;
   /** For needs-app: the iPhone app version the newest update requires. */
   needsApi?: number;
+  /** For failed: what went wrong while downloading or installing the update. */
+  error?: string;
 }
 let info: UpdateInfo = { running: BUNDLE_VERSION, state: "unknown" };
 let readyId: string | null = null;
@@ -30,11 +32,14 @@ export const updateInfo = () => info;
 
 /** Checks the server. In the iPhone app a newer bundle is downloaded and queued for the next start. */
 export async function checkForUpdate(): Promise<UpdateInfo> {
-  set({ state: "checking" });
+  set({ state: "checking", error: undefined });
+  let m: Manifest;
   try {
     const res = await fetch(UPDATE_MANIFEST, { cache: "no-store" });
     if (!res.ok) throw new Error("http " + res.status);
-    const m = (await res.json()) as Manifest;
+    m = (await res.json()) as Manifest;
+  } catch { set({ state: "offline" }); return info; }
+  try {
     let running = BUNDLE_VERSION;
     if (isNative()) { const cur = await CapacitorUpdater.current(); running = cur.bundle.version === "builtin" ? BUNDLE_VERSION : cur.bundle.version; }
     // On the web there's no app shell to match: any other version on the server is simply newer.
@@ -42,12 +47,18 @@ export async function checkForUpdate(): Promise<UpdateInfo> {
     if (j.state === "ready" && isNative()) {
       const { bundles } = await CapacitorUpdater.list();
       const have = bundles.find(b => b.version === m.version && b.status === "success");
-      const bundle = have ?? await CapacitorUpdater.download({ url: m.url, version: m.version });
+      // The plugin rejects a download without the zip's checksum (and checks the file against it).
+      if (!have && !m.checksum) throw new Error("the update has no checksum");
+      const bundle = have ?? await CapacitorUpdater.download({ url: m.url, version: m.version, checksum: m.checksum });
       await CapacitorUpdater.next({ id: bundle.id });
       readyId = bundle.id;
     }
     set({ running, ...j });
-  } catch { set({ state: "offline" }); }
+  } catch (e) {
+    // Never fail silently: an update that can't be installed is shown under Program → Version.
+    const msg = e instanceof Error ? e.message : String(e);
+    set({ state: "failed", latest: m.version, error: msg.length > 120 ? msg.slice(0, 120) + "…" : msg });
+  }
   return info;
 }
 
