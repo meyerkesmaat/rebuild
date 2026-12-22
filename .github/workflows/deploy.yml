@@ -30,6 +30,7 @@ jobs:
       - run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
+          BUNDLE_VERSION: ${{ github.run_number }}
       - run: cp dist/index.html dist/404.html
       # Live-update bundle for the iPhone app (downloaded by src/lib/updater.ts at app start)
       - name: Build iPhone app bundle

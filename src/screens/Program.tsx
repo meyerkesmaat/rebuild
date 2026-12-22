@@ -8,6 +8,7 @@ import { addDays, fmt, monday, WD } from "../lib/dates.ts";
 import { buildStart, customOn, dayDef, EX, phase, scheduledDay } from "../lib/program.ts";
 import { ProgramGenerator } from "../ui/generator.tsx";
 import { LibraryList } from "../ui/library.tsx";
+import { VersionCard } from "../ui/version.tsx";
 import { backupJson, bodyCsv, download, setsCsv } from "../lib/export.ts";
 import type { Theme } from "../lib/types.ts";
 import { clean, Expand, Seg, Switch, Title } from "../ui/common.tsx";
@@ -118,6 +119,8 @@ export default function Program() {
         <button className="btn ghost sm" onClick={() => download(`rebuild-backup-${stamp}.json`, backupJson(profile, st.sessions, st.body, st.checkins), "application/json")}>Full backup (JSON)</button>
       </div>
     </section>
+
+    <VersionCard />
 
     {auth && <section className="card"><div className="row"><span className="small">Signed in as <b>{st.user?.email ?? "you"}</b></span>
       <button className="btn ghost sm" onClick={() => signOut(auth!)}>Sign out</button></div></section>}

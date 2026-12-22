@@ -5,6 +5,14 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 echo "1/3 Building the app bundle…"
+# Give the bundled web part the version that's live now, so Program → Version shows a real number
+# and the app doesn't re-download the same version on first start.
+# Only when this checkout is exactly what's on GitHub; otherwise it's a "dev" build and the app fetches the live version itself.
+if [ -z "${BUNDLE_VERSION:-}" ] && git fetch -q origin main 2>/dev/null && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] && [ -z "$(git status --porcelain)" ]; then
+  BUNDLE_VERSION="$(curl -fsS https://meyerkesmaat.github.io/rebuild/native/version.json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{process.stdout.write(String(JSON.parse(s).version))}catch{}})' || true)"
+fi
+export BUNDLE_VERSION="${BUNDLE_VERSION:-dev}"
+echo "    version $BUNDLE_VERSION"
 npx vite build --mode native
 npx cap sync ios
 

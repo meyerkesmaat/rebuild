@@ -10,7 +10,8 @@ export default defineConfig(({ mode }) => {
   const base = native ? "/" : process.env.BASE_PATH ?? "/rebuild/";
   return {
     base,
-    define: { __BUNDLE_VERSION__: JSON.stringify(process.env.BUNDLE_VERSION ?? "dev") },
+    // The version shown under Program → Version: the deploy's run number, and the day it was built.
+    define: { __BUNDLE_VERSION__: JSON.stringify(process.env.BUNDLE_VERSION ?? "dev"), __BUILD_DATE__: JSON.stringify(new Date().toISOString().slice(0, 10)) },
     build: { outDir: native ? "dist-native" : "dist", emptyOutDir: true },
     plugins: [
       react(),

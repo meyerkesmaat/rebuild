@@ -251,4 +251,12 @@ t("library: every exercise has a drawing; lower-back lifts are never picked auto
   const g = generate({ ...profile }, { ...DEFAULT_ANSWERS, focus: ["Back", "Hamstrings", "Quads"] }, "2027-03-01", "2027-02-20");
   assert.ok(!Object.values(g.days).some(d => d.items.some(i => EX[i.m].lb || (i.a && EX[i.a].lb))));
 });
+import { judge, statusText } from "../src/lib/version.ts";
+t("version check", () => {
+  const m = { version: "19", url: "x", nativeApi: 4 };
+  assert.equal(judge("19", 4, m).state, "current"); assert.equal(judge("18", 4, m).state, "ready"); assert.equal(judge("dev", 4, m).state, "ready");
+  assert.deepEqual(judge("18", 3, m), { state: "needs-app", latest: "19", needsApi: 4 });
+  assert.equal(judge("19", 5, m).state, "current");
+  assert.match(statusText("needs-app", "19", true, 4), /needs iPhone app 4/); assert.match(statusText("ready", "19", true), /Restart/);
+});
 console.log(`${n} checks passed (incl. Google Health parsing)`);
