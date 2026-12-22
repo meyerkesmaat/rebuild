@@ -26,7 +26,7 @@ t("phases", () => {
 t("low volume: never more than 2 sets", () => {
   for (let d = "2026-12-15"; d < "2027-04-01"; d = addDays(d, 1)) for (const it of basePlan(profile, d, dayKey(profile, d))) assert.ok(it.sets <= 2, `${d} ${it.id} ${it.sets}`);
 });
-t("no missing equipment in the plan", () => {
+t("the built-in plan never uses equipment the first gym lacked", () => {
   for (let d = "2027-01-04"; d < "2027-04-01"; d = addDays(d, 1)) for (const it of basePlan(profile, d, dayKey(profile, d))) assert.ok(!["belt", "pendulum", "tbar", "sealrow"].includes(it.id));
 });
 t("weight up when top set hits the top of the range", () => {
@@ -182,5 +182,73 @@ t("PR board, trend and monthly summary", () => {
   const m = monthRecap(ctx({ sessions: all, body }), "2026-11");
   assert.equal(m.workouts, 2); assert.ok(m.prs >= 1); assert.equal(m.waist, 0.5); assert.ok(m.trend! > 0);
   assert.deepEqual(m.lifts, [{ id: "hack", from: 114, to: 127 }]);
+});
+import { fatigue } from "../src/lib/progression.ts";
+t("smarter progression: live back-off, small lifts, layoff, fatigue", () => {
+  // live back-off: planned 72.5 / 65, but today's top set was much stronger than planned -> back-off goes up too
+  const c = ctx({ sessions: { a: ses("2027-01-04", "pull", { latpd: [[70, 10, 10], [62.5, 9, 10]] }) } });
+  const item = basePlan(profile, "2027-01-11", "pull")[0];
+  const asPlanned = plan(c, item, "2027-01-11", ses("2027-01-11", "pull", { latpd: [[72.5, 8]] }));
+  assert.equal(asPlanned.ws[1], 65); assert.ok(!asPlanned.live);
+  const strong = plan(c, item, "2027-01-11", ses("2027-01-11", "pull", { latpd: [[77.5, 9]] }));
+  assert.ok(strong.live && +strong.ws[1] > 65 && +strong.ws[1] < 77.5, String(strong.ws[1]));
+  const weak = plan(c, item, "2027-01-11", ses("2027-01-11", "pull", { latpd: [[72.5, 5]] }));
+  assert.ok(weak.live && +weak.ws[1] < 65, String(weak.ws[1]));
+  // small lifts: 6 kg with 1 kg steps is a 17% jump -> first build reps past the range
+  const lat = basePlan(profile, "2027-01-12", "push").find(x => x.id === "lat")!;
+  const p15 = plan(ctx({ sessions: { a: ses("2027-01-05", "push", { lat: [[6, 15], [6, 13]] }) } }), lat, "2027-01-12");
+  assert.equal(p15.badge, "hold"); assert.equal(p15.ws[0], 6); assert.equal(p15.reps[0], "16");
+  const p17 = plan(ctx({ sessions: { a: ses("2027-01-05", "push", { lat: [[6, 17], [6, 15]] }) } }), lat, "2027-01-12");
+  assert.equal(p17.badge, "up"); assert.equal(p17.ws[0], 7);
+  // layoff: 3 weeks without back training -> 10% lighter
+  const off = plan(ctx({ sessions: { a: ses("2027-01-04", "pull", { latpd: [[70, 9, 10], [62.5, 9, 10]] }) } }), basePlan(profile, "2027-01-25", "pull")[0], "2027-01-25");
+  assert.equal(off.badge, "ease"); assert.equal(off.ws[0], 62.5);
+  // fatigue: three big lifts down in one week
+  const wk1 = [ses("2027-01-11", "pull", { latpd: [[70, 9]], mroww: [[60, 9]] }), ses("2027-01-13", "legsB", { smithsq: [[80, 8]] })];
+  const wk2 = [ses("2027-01-18", "pull", { latpd: [[70, 7]], mroww: [[60, 7]] }), ses("2027-01-20", "legsB", { smithsq: [[80, 6]] })];
+  const all = Object.fromEntries([...wk1, ...wk2].map(s => [s.id, s]));
+  assert.equal(fatigue(ctx({ sessions: all }), "2027-01-21").length, 3);
+  assert.equal(fatigue(ctx({ sessions: all, profile: { ...profile, deloads: ["2027-01-18"] } }), "2027-01-21").length, 0);
+  assert.equal(phase({ ...profile, deloads: ["2027-01-18"] }, "2027-01-21").deload, true);
+});
+import { dayMinutes, DEFAULT_ANSWERS, generate, sequence, weeklySets } from "../src/lib/generator.ts";
+import { dayDef } from "../src/lib/program.ts";
+t("program generator", () => {
+  assert.deepEqual(sequence("auto", 3), ["full", "full", "full"]); assert.deepEqual(sequence("auto", 4), ["upper", "lower", "upper", "lower"]);
+  assert.deepEqual(sequence("auto", 5), ["push", "pull", "legs", "upper", "lower"]); assert.equal(sequence("ppl", 6).length, 6);
+  const pr = { ...profile, mt: true, unavailable: { hack: true } };
+  for (const level of ["beginner", "intermediate", "advanced"] as const) for (const split of ["auto", "full", "ul", "ppl"] as const) for (const days of [[0, 2, 4], [0, 1, 3, 4], [0, 1, 2, 4, 5], [0, 1, 2, 3, 4, 5]]) for (const minutes of [45, 60, 75] as const) {
+    const g = generate(pr, { level, days, focus: ["Back", "Biceps"], split, minutes }, "2027-03-01", "2027-02-20");
+    const keys = g.schedule.filter(k => g.days[k]);
+    assert.equal(keys.length, days.length, g.name);
+    for (const k of keys) {
+      const d = g.days[k], ids = d.items.map(i => i.m);
+      assert.ok(d.items.length >= 3 && dayMinutes(d) <= minutes + 6, `${g.name} ${d.name}: ${dayMinutes(d)} min`);
+      assert.equal(new Set(ids).size, ids.length); assert.ok(!ids.includes("hack"));
+      for (const it of d.items) assert.ok((it.s ?? EX[it.m].s) <= 2 && EX[it.m]);
+    }
+  }
+  const base = generate(pr, { ...DEFAULT_ANSWERS, focus: [] }, "2027-03-01", "2027-02-20"), foc = generate(pr, { ...DEFAULT_ANSWERS, focus: ["Biceps"] }, "2027-03-01", "2027-02-20");
+  assert.ok(weeklySets(foc).Biceps! > weeklySets(base).Biceps!, `${weeklySets(foc).Biceps} vs ${weeklySets(base).Biceps}`);
+  assert.equal(base.schedule[3], "mt"); assert.equal(base.schedule[6], "rest");
+  // the app runs on it: day lookup, phase and plan from its start date; the built-in split before that
+  const p2 = { ...pr, program: foc };
+  assert.equal(dayKey(p2, "2027-02-22"), "pull"); assert.equal(dayKey(p2, "2027-03-01"), foc.schedule[0]);
+  assert.equal(phase(p2, "2027-03-01").name, "Block 1"); assert.equal(phase(p2, "2027-04-05").deload, true);
+  const pl = basePlan(p2, "2027-03-01", foc.schedule[0]);
+  assert.ok(pl.length >= 3 && dayDef(p2, foc.schedule[0]).name === "Push" && EX[pl[0].id]);
+  assert.ok(JSON.stringify(foc).indexOf("[[") < 0, "no nested arrays (Firestore)");
+});
+import { FIG_OF, FIGS } from "../src/lib/figures.ts";
+t("library: every exercise has a drawing; lower-back lifts are never picked automatically", () => {
+  for (const id of Object.keys(EX)) assert.ok(FIGS[FIG_OF[id]], "no figure for " + id);
+  for (const id of Object.keys(FIG_OF)) assert.ok(EX[id], "figure for unknown exercise " + id);
+  assert.ok(Object.keys(EX).length >= 120);
+  // every back exercise but the lower-back ones marked unavailable: the fallback must not land on bent-over rows or deadlifts
+  const un = Object.fromEntries(Object.keys(EX).filter(id => EX[id].m === "Back" && !EX[id].lb && id !== "invrow").map(id => [id, true]));
+  const ids = basePlan({ ...profile, unavailable: un }, "2027-01-11", "pull").map(x => x.id);
+  assert.ok(ids.includes("invrow") && !ids.some(id => EX[id].lb), ids.join());
+  const g = generate({ ...profile }, { ...DEFAULT_ANSWERS, focus: ["Back", "Hamstrings", "Quads"] }, "2027-03-01", "2027-02-20");
+  assert.ok(!Object.values(g.days).some(d => d.items.some(i => EX[i.m].lb || (i.a && EX[i.a].lb))));
 });
 console.log(`${n} checks passed (incl. Google Health parsing)`);

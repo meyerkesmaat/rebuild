@@ -4,9 +4,13 @@ import type { Profile, Session } from "./types.ts";
 export interface Exercise {
   n: string; m: Muscle; s: number; r: [number, number]; rest: number; inc: number;
   pri?: 1; c?: 1; bo?: 1; bw?: 1; chest?: 1; re?: [number, number, number]; tech?: "lp" | "drop"; note?: string;
+  /** Loads the lower back (deadlifts, barbell squats, bent-over rows). In the library to choose yourself; the app never picks it on its own. */
+  lb?: 1;
+  /** Superset: after each set go straight to this exercise; the rest timer starts after that one. */
+  ss?: string;
 }
-export type Muscle = "Back" | "Biceps" | "Forearms" | "Chest" | "Shoulders" | "Triceps" | "Quads" | "Hamstrings" | "Glutes" | "Calves";
-export const MUSCLES: Muscle[] = ["Back", "Biceps", "Forearms", "Quads", "Chest", "Shoulders", "Triceps", "Hamstrings", "Glutes", "Calves"];
+export type Muscle = "Back" | "Traps" | "Biceps" | "Forearms" | "Chest" | "Shoulders" | "Triceps" | "Quads" | "Hamstrings" | "Glutes" | "Calves" | "Abs";
+export const MUSCLES: Muscle[] = ["Back", "Traps", "Biceps", "Forearms", "Quads", "Chest", "Shoulders", "Triceps", "Hamstrings", "Glutes", "Calves", "Abs"];
 
 const PAD = "If the chest pad presses on your scars during re-entry, do single-arm cable rows instead.";
 
@@ -23,7 +27,8 @@ export const EX: Record<string, Exercise> = {
   ezcurl: { n: "EZ-bar curl", m: "Biceps", s: 2, r: [6, 8], rest: 120, inc: 2.5, pri: 1, tech: "lp" },
   preacher: { n: "Preacher curl", m: "Biceps", s: 2, r: [8, 10], rest: 90, inc: 1, pri: 1, tech: "lp" },
   hammer: { n: "Hammer curl", m: "Forearms", s: 1, r: [8, 12], rest: 90, inc: 1, tech: "lp" },
-  wrist: { n: "Wrist curl + reverse curl superset", m: "Forearms", s: 2, r: [12, 15], rest: 60, inc: 1, pri: 1, tech: "lp" },
+  wrist: { n: "Wrist curl", m: "Forearms", s: 2, r: [12, 15], rest: 60, inc: 1, pri: 1, tech: "lp", ss: "revwrist" },
+  revwrist: { n: "Reverse wrist curl", m: "Forearms", s: 2, r: [12, 15], rest: 60, inc: 1, pri: 1, tech: "lp" },
   revcurl: { n: "Reverse-grip EZ curl", m: "Forearms", s: 2, r: [10, 12], rest: 90, inc: 2.5, pri: 1, tech: "lp" },
   bbwrist: { n: "Behind-the-back wrist curl", m: "Forearms", s: 2, r: [12, 15], rest: 60, inc: 2.5, pri: 1, tech: "lp" },
   wext: { n: "Wrist extension", m: "Forearms", s: 1, r: [12, 15], rest: 60, inc: 1, tech: "lp" },
@@ -50,12 +55,112 @@ export const EX: Record<string, Exercise> = {
   hipthrust: { n: "Hip thrust, machine", m: "Glutes", s: 2, bo: 1, r: [8, 10], rest: 150, inc: 5, c: 1 },
   adductor: { n: "Adductor machine", m: "Glutes", s: 1, r: [10, 12], rest: 90, inc: 5, tech: "drop" },
   scalf: { n: "Standing calf raise", m: "Calves", s: 2, r: [8, 12], rest: 75, inc: 5, tech: "lp" },
-  seatcalf: { n: "Seated calf raise", m: "Calves", s: 2, r: [10, 15], rest: 75, inc: 5, tech: "lp" }
+  seatcalf: { n: "Seated calf raise", m: "Calves", s: 2, r: [10, 15], rest: 75, inc: 5, tech: "lp" },
+  // ---- Extended library: more choice for replacements and generated programs ----
+  // Back
+  seatedrow: { n: "Seated cable row", m: "Back", s: 2, bo: 1, r: [8, 10], rest: 150, inc: 2.5, pri: 1, c: 1 },
+  latpdw: { n: "Lat pulldown, wide grip", m: "Back", s: 2, bo: 1, r: [8, 10], rest: 180, inc: 2.5, pri: 1, c: 1 },
+  chinup: { n: "Chin-up, underhand", m: "Back", s: 2, r: [6, 10], rest: 180, inc: 2.5, pri: 1, c: 1, bw: 1, note: "Log added weight. Assisted: log the assistance as a negative number." },
+  salatpd: { n: "Single-arm lat pulldown", m: "Back", s: 1, r: [10, 12], rest: 120, inc: 2.5, c: 1 },
+  dbrow: { n: "Single-arm dumbbell row", m: "Back", s: 2, r: [8, 10], rest: 120, inc: 2, pri: 1, c: 1, note: "One hand and knee on a bench, so your lower back is supported." },
+  invrow: { n: "Inverted row", m: "Back", s: 2, r: [8, 12], rest: 120, inc: 2.5, c: 1, bw: 1 },
+  dbpullover: { n: "Dumbbell pullover", m: "Back", s: 1, r: [10, 12], rest: 90, inc: 2, tech: "lp" },
+  bbrow: { n: "Barbell bent-over row", m: "Back", s: 2, bo: 1, r: [6, 10], rest: 180, inc: 2.5, c: 1, lb: 1 },
+  deadlift: { n: "Deadlift", m: "Back", s: 1, r: [3, 6], rest: 240, inc: 5, c: 1, lb: 1 },
+  // Traps
+  dbshrug: { n: "Dumbbell shrug", m: "Traps", s: 2, r: [10, 12], rest: 90, inc: 2, tech: "lp" },
+  cableshrug: { n: "Cable shrug", m: "Traps", s: 2, r: [10, 15], rest: 90, inc: 2.5, tech: "lp" },
+  smithshrug: { n: "Smith machine shrug", m: "Traps", s: 2, r: [8, 12], rest: 90, inc: 5, tech: "lp" },
+  bbshrug: { n: "Barbell shrug", m: "Traps", s: 2, r: [8, 12], rest: 90, inc: 5, tech: "lp" },
+  uprow: { n: "Cable upright row, wide grip", m: "Traps", s: 1, r: [10, 12], rest: 90, inc: 2.5, tech: "drop" },
+  // Biceps
+  dbcurl: { n: "Dumbbell curl", m: "Biceps", s: 2, r: [8, 12], rest: 90, inc: 1, pri: 1, tech: "lp" },
+  cablecurl: { n: "Cable curl, straight bar", m: "Biceps", s: 2, r: [8, 12], rest: 90, inc: 2.5, pri: 1, tech: "drop" },
+  bbcurl: { n: "Barbell curl", m: "Biceps", s: 2, r: [6, 10], rest: 120, inc: 2.5, pri: 1, tech: "lp" },
+  spider: { n: "Spider curl", m: "Biceps", s: 2, r: [8, 12], rest: 90, inc: 1, pri: 1, tech: "lp" },
+  conc: { n: "Concentration curl", m: "Biceps", s: 1, r: [10, 12], rest: 75, inc: 1, tech: "lp" },
+  mcurl: { n: "Machine preacher curl", m: "Biceps", s: 2, r: [8, 12], rest: 90, inc: 2.5, pri: 1, tech: "drop" },
+  // Forearms
+  dbwrist: { n: "Dumbbell wrist curl", m: "Forearms", s: 2, r: [12, 15], rest: 60, inc: 1, tech: "lp" },
+  cablewrist: { n: "Cable wrist curl", m: "Forearms", s: 2, r: [12, 15], rest: 60, inc: 2.5, tech: "lp" },
+  zottman: { n: "Zottman curl", m: "Forearms", s: 1, r: [8, 12], rest: 90, inc: 1 },
+  crosshammer: { n: "Cross-body hammer curl", m: "Forearms", s: 1, r: [8, 12], rest: 90, inc: 1, tech: "lp" },
+  ropehammer: { n: "Rope hammer curl", m: "Forearms", s: 1, r: [10, 12], rest: 90, inc: 2.5, tech: "drop" },
+  // Chest
+  dbbench: { n: "Dumbbell bench press", m: "Chest", s: 2, bo: 1, r: [6, 10], rest: 180, inc: 2, c: 1, chest: 1, re: [0, 1, 2] },
+  smithbench: { n: "Smith machine bench press", m: "Chest", s: 2, bo: 1, r: [6, 10], rest: 180, inc: 2.5, c: 1, chest: 1, re: [0, 1, 2] },
+  bench: { n: "Barbell bench press", m: "Chest", s: 2, bo: 1, r: [5, 8], rest: 180, inc: 2.5, c: 1, chest: 1, re: [0, 0, 1] },
+  incbench: { n: "Incline barbell press", m: "Chest", s: 2, bo: 1, r: [6, 10], rest: 180, inc: 2.5, c: 1, chest: 1, re: [0, 0, 1] },
+  chestdip: { n: "Chest dip", m: "Chest", s: 2, r: [6, 10], rest: 150, inc: 2.5, c: 1, bw: 1, chest: 1, re: [0, 0, 0], note: "Log added weight. Assisted: log the assistance as a negative number." },
+  pushup: { n: "Push-up", m: "Chest", s: 2, r: [10, 20], rest: 90, inc: 2.5, c: 1, bw: 1, chest: 1, re: [0, 1, 2] },
+  lowfly: { n: "Cable fly, low to high", m: "Chest", s: 1, r: [10, 12], rest: 90, inc: 2.5, chest: 1, re: [0, 0, 1], tech: "lp" },
+  incfly: { n: "Incline cable fly", m: "Chest", s: 1, r: [10, 12], rest: 90, inc: 2.5, chest: 1, re: [0, 0, 1], tech: "lp" },
+  dbfly: { n: "Dumbbell fly", m: "Chest", s: 1, r: [10, 12], rest: 90, inc: 2, chest: 1, re: [0, 0, 1], tech: "lp" },
+  // Shoulders
+  dbshpress: { n: "Seated dumbbell shoulder press", m: "Shoulders", s: 2, r: [6, 10], rest: 150, inc: 2, c: 1 },
+  smithohp: { n: "Smith machine shoulder press", m: "Shoulders", s: 2, r: [6, 10], rest: 150, inc: 2.5, c: 1 },
+  ohp: { n: "Standing barbell overhead press", m: "Shoulders", s: 2, r: [5, 8], rest: 180, inc: 2.5, c: 1, lb: 1 },
+  dblat: { n: "Dumbbell lateral raise", m: "Shoulders", s: 2, r: [10, 15], rest: 75, inc: 1, tech: "lp" },
+  mlat: { n: "Machine lateral raise", m: "Shoulders", s: 2, r: [10, 15], rest: 75, inc: 2.5, tech: "drop" },
+  facepull: { n: "Face pull", m: "Shoulders", s: 1, r: [12, 15], rest: 75, inc: 2.5, tech: "drop" },
+  revpec: { n: "Reverse pec deck", m: "Shoulders", s: 1, r: [12, 15], rest: 75, inc: 2.5, tech: "drop" },
+  dbrear: { n: "Chest-supported rear-delt raise", m: "Shoulders", s: 1, r: [12, 15], rest: 75, inc: 1, tech: "lp" },
+  frontraise: { n: "Cable front raise", m: "Shoulders", s: 1, r: [10, 12], rest: 75, inc: 1 },
+  // Triceps
+  ropepush: { n: "Rope pushdown", m: "Triceps", s: 1, r: [10, 12], rest: 90, inc: 2.5, tech: "drop" },
+  dbskull: { n: "Dumbbell skull crusher", m: "Triceps", s: 2, r: [8, 12], rest: 120, inc: 1, pri: 1, tech: "lp" },
+  mtri: { n: "Machine triceps extension", m: "Triceps", s: 1, r: [10, 12], rest: 90, inc: 2.5, tech: "drop" },
+  kickback: { n: "Cable triceps kickback", m: "Triceps", s: 1, r: [10, 15], rest: 75, inc: 1, tech: "drop" },
+  closebench: { n: "Close-grip bench press", m: "Triceps", s: 2, r: [6, 10], rest: 150, inc: 2.5, c: 1 },
+  tridip: { n: "Triceps dip, upright", m: "Triceps", s: 2, r: [6, 10], rest: 150, inc: 2.5, c: 1, bw: 1, note: "Log added weight. Assisted: log the assistance as a negative number." },
+  diamond: { n: "Diamond push-up", m: "Triceps", s: 2, r: [8, 15], rest: 90, inc: 2.5, c: 1, bw: 1 },
+  // Quads
+  pendulum: { n: "Pendulum squat", m: "Quads", s: 2, bo: 1, r: [6, 10], rest: 180, inc: 5, pri: 1, c: 1 },
+  goblet: { n: "Goblet squat", m: "Quads", s: 2, r: [8, 12], rest: 150, inc: 2, pri: 1, c: 1 },
+  bulg: { n: "Bulgarian split squat", m: "Quads", s: 2, r: [8, 10], rest: 150, inc: 2, pri: 1, c: 1 },
+  slegpress: { n: "Single-leg press", m: "Quads", s: 1, r: [10, 12], rest: 120, inc: 5, pri: 1, c: 1 },
+  lunge: { n: "Walking lunge", m: "Quads", s: 2, r: [10, 12], rest: 150, inc: 2, c: 1 },
+  stepup: { n: "Step-up", m: "Quads", s: 1, r: [10, 12], rest: 120, inc: 2, c: 1 },
+  slegext: { n: "Single-leg extension", m: "Quads", s: 2, r: [10, 12], rest: 75, inc: 2.5, pri: 1, tech: "lp" },
+  sissy: { n: "Sissy squat", m: "Quads", s: 1, r: [8, 15], rest: 90, inc: 2.5, bw: 1 },
+  bsquat: { n: "Barbell back squat", m: "Quads", s: 2, bo: 1, r: [5, 8], rest: 210, inc: 2.5, c: 1, lb: 1 },
+  fsquat: { n: "Front squat", m: "Quads", s: 2, bo: 1, r: [5, 8], rest: 210, inc: 2.5, c: 1, lb: 1 },
+  // Hamstrings
+  backext: { n: "45° back extension", m: "Hamstrings", s: 2, r: [10, 15], rest: 90, inc: 2.5, bw: 1, note: "Round nothing: hinge at the hips with a long spine. Hold a plate to add weight." },
+  slcurl: { n: "Single-leg curl", m: "Hamstrings", s: 2, r: [8, 12], rest: 75, inc: 2.5, tech: "lp" },
+  nordic: { n: "Nordic curl", m: "Hamstrings", s: 2, r: [4, 8], rest: 120, inc: 2.5, bw: 1 },
+  ballcurl: { n: "Stability-ball leg curl", m: "Hamstrings", s: 2, r: [10, 15], rest: 75, inc: 2.5, bw: 1 },
+  rdl: { n: "Romanian deadlift", m: "Hamstrings", s: 2, r: [6, 10], rest: 180, inc: 5, c: 1, lb: 1 },
+  dbrdl: { n: "Dumbbell Romanian deadlift", m: "Hamstrings", s: 2, r: [8, 12], rest: 150, inc: 2, c: 1, lb: 1 },
+  // Glutes
+  bbthrust: { n: "Barbell hip thrust", m: "Glutes", s: 2, bo: 1, r: [8, 10], rest: 150, inc: 5, c: 1 },
+  legpresshi: { n: "Leg press, feet high and wide", m: "Glutes", s: 2, r: [8, 12], rest: 180, inc: 10, c: 1, note: "Keep your lower back on the pad; stop the descent before your hips curl up." },
+  pullthrough: { n: "Cable pull-through", m: "Glutes", s: 2, r: [10, 15], rest: 90, inc: 2.5 },
+  glutekick: { n: "Cable glute kickback", m: "Glutes", s: 1, r: [10, 15], rest: 75, inc: 1, tech: "drop" },
+  abductor: { n: "Abductor machine", m: "Glutes", s: 1, r: [10, 15], rest: 75, inc: 5, tech: "drop" },
+  slbridge: { n: "Single-leg glute bridge", m: "Glutes", s: 2, r: [10, 15], rest: 75, inc: 2.5, bw: 1 },
+  // Calves
+  lpcalf: { n: "Leg-press calf raise", m: "Calves", s: 2, r: [10, 15], rest: 75, inc: 10, tech: "lp" },
+  smithcalf: { n: "Smith machine calf raise", m: "Calves", s: 2, r: [8, 12], rest: 75, inc: 5, tech: "lp" },
+  slcalf: { n: "Single-leg dumbbell calf raise", m: "Calves", s: 2, r: [10, 15], rest: 60, inc: 2, tech: "lp" },
+  tib: { n: "Tibialis raise", m: "Calves", s: 1, r: [12, 20], rest: 60, inc: 2.5, bw: 1 },
+  // Abs
+  cablecrunch: { n: "Cable crunch", m: "Abs", s: 2, r: [10, 15], rest: 75, inc: 2.5, tech: "drop" },
+  mcrunch: { n: "Machine crunch", m: "Abs", s: 2, r: [10, 15], rest: 75, inc: 2.5, tech: "drop" },
+  hangraise: { n: "Hanging knee raise", m: "Abs", s: 2, r: [8, 15], rest: 75, inc: 2.5, bw: 1 },
+  legraise: { n: "Lying leg raise", m: "Abs", s: 2, r: [10, 15], rest: 60, inc: 2.5, bw: 1 },
+  crunch: { n: "Crunch", m: "Abs", s: 2, r: [12, 20], rest: 60, inc: 2.5, bw: 1 },
+  revcrunch: { n: "Reverse crunch", m: "Abs", s: 2, r: [10, 15], rest: 60, inc: 2.5, bw: 1 },
+  deadbug: { n: "Dead bug", m: "Abs", s: 2, r: [8, 12], rest: 60, inc: 2.5, bw: 1 },
+  pallof: { n: "Pallof press", m: "Abs", s: 2, r: [10, 12], rest: 60, inc: 2.5 },
+  woodchop: { n: "Cable woodchop", m: "Abs", s: 2, r: [10, 12], rest: 60, inc: 2.5 },
+  plank: { n: "Plank", m: "Abs", s: 2, r: [30, 60], rest: 60, inc: 2.5, bw: 1, note: "Log the seconds you held it as reps." },
+  abwheel: { n: "Ab wheel rollout", m: "Abs", s: 2, r: [6, 12], rest: 90, inc: 2.5, bw: 1, lb: 1 }
 };
 
 export interface Day { name: string; focus: string; optional?: boolean; items: [string, string | null, number?][] }
 export const DAYS: Record<string, Day> = {
-  pull: { name: "Pull", focus: "Back width · biceps · forearms", items: [["latpd", "wpull"], ["mroww", "incdbrow"], ["sacr", null], ["pullover", null], ["bayes", "incurl"], ["hammer", null], ["wrist", null]] },
+  pull: { name: "Pull", focus: "Back width · biceps · forearms", items: [["latpd", "wpull"], ["mroww", "incdbrow"], ["sacr", null], ["pullover", null], ["bayes", "incurl"], ["hammer", null], ["wrist", null], ["revwrist", null]] },
   push: { name: "Push", focus: "Chest · shoulders · triceps", items: [["mpress", "smithinc"], ["incdb", "lowinc"], ["fly", "pecdeck"], ["shpress", null], ["lat", null], ["ohtri", null], ["pushdown", null]] },
   legsB: { name: "Legs B", focus: "Hamstrings · glutes · quads", items: [["legcurl", "lylegcurl"], ["smithsq", "hack"], ["hipthrust", null], ["legext", null], ["adductor", null], ["scalf", null]] },
   arms: { name: "Arms", focus: "Biceps · triceps · forearms", optional: true, items: [["ezcurl", "preacher"], ["skull", null], ["sapush", null], ["revcurl", null], ["bbwrist", null]] },
@@ -74,14 +179,29 @@ export const buildStart = (p: Profile) => addDays(monday(p.clearance), 21);
 export function phase(p: Profile, date: string): Phase {
   const none = { block: 0, deload: false, tech: false };
   if (!p.clearance || date < p.clearance) return { key: "recovery", name: "Recovery", w: 0, wk: 0, rir: 3, ...none };
+  if (customOn(p, date)) { // a generated program: straight into 6-week build blocks from its start
+    const b = Math.floor(daysBetween(p.program!.start, monday(date)) / 7), block = Math.floor(b / 6) + 1, wk = (b % 6) + 1;
+    const deload = wk === 6 || !!p.deloads?.includes(monday(date));
+    return { key: "build", name: "Block " + block, w: b + 1, wk, block, deload, rir: deload ? 3 : [1, 0, 0, 0, 0, 3][wk - 1], tech: !deload && wk >= 3 && wk <= 5 };
+  }
   const w = weekNo(p, date);
   if (w <= 3) return { key: "re", name: "Re-entry", w, wk: w, rir: [4, 3, 2][w - 1], ...none };
-  const b = w - 4, block = Math.floor(b / 6) + 1, wk = (b % 6) + 1, deload = wk === 6;
-  return { key: "build", name: "Build " + block, w, wk, block, deload, rir: [1, 0, 0, 0, 0, 3][wk - 1], tech: wk >= 3 && wk <= 5 };
+  const b = w - 4, block = Math.floor(b / 6) + 1, wk = (b % 6) + 1;
+  // Week 6 is the planned deload; you can also start one yourself when fatigue builds up (Profile.deloads).
+  const deload = wk === 6 || !!p.deloads?.includes(monday(date));
+  return { key: "build", name: "Build " + block, w, wk, block, deload, rir: deload ? 3 : [1, 0, 0, 0, 0, 3][wk - 1], tech: !deload && wk >= 3 && wk <= 5 };
 }
 export const targetRir = (ex: Exercise, ph: Phase) => (ph.key === "re" && ex.chest ? Math.max(3, ph.rir) : ph.rir);
 
+/** Your generated program applies from its start date; before that (and without one) the built-in split does. */
+export const customOn = (p: Profile, date: string) => !!p.program && date >= p.program.start;
+/** A training day by key: from your generated program, otherwise from the built-in split. Undefined for "rest", "mt" and so on. */
+export const dayDef = (p: Profile, dk: string): Day => {
+  const c = p.program?.days?.[dk];
+  return (c ? { name: c.name, focus: c.focus, items: c.items.map(i => [i.m, i.a ?? null, i.s] as [string, string | null, number?]) } : DAYS[dk]) as Day;
+};
 export function scheduledDay(p: Profile, date: string) {
+  if (customOn(p, date)) return p.program!.schedule[wdIdx(date)] ?? "rest";
   const k = SCHEDULE[wdIdx(date)];
   return k === "arms" && p.mt ? "mt" : k;
 }
@@ -89,7 +209,7 @@ export function scheduledDay(p: Profile, date: string) {
 export function dayKey(p: Profile, date: string) {
   return p.overrides?.[date] || scheduledDay(p, date);
 }
-export const isTraining = (dk: string) => !!DAYS[dk];
+export const isTraining = (p: Profile, dk: string) => !!dayDef(p, dk);
 
 export const stepFor = (p: Profile, id: string) => p.steps?.[id] || EX[id].inc;
 const isOut = (p: Profile, id: string) => !!p.unavailable?.[id];
@@ -103,14 +223,14 @@ function pickId(p: Profile, main: string, alt: string | null, useAlt: boolean, u
     if (r && EX[r] && !isOut(p, r) && !used.has(r)) return r;
   }
   const m = EX[main];
-  return Object.keys(EX).find(id => EX[id].m === m.m && !isOut(p, id) && !used.has(id) && !!EX[id].c === !!m.c && !(EX[id].chest && !m.chest))
-    || Object.keys(EX).find(id => EX[id].m === m.m && !isOut(p, id) && !used.has(id)) || null;
+  return Object.keys(EX).find(id => EX[id].m === m.m && !EX[id].lb && !isOut(p, id) && !used.has(id) && !!EX[id].c === !!m.c && !(EX[id].chest && !m.chest))
+    || Object.keys(EX).find(id => EX[id].m === m.m && !EX[id].lb && !isOut(p, id) && !used.has(id)) || null;
 }
 
 export interface PlanItem { id: string; ex: Exercise; sets: number; base: string; other: string | null; swappedFrom?: string; skipped?: boolean; dropped?: boolean }
 
 export function basePlan(p: Profile, date: string, dk: string): PlanItem[] {
-  const ph = phase(p, date), day = DAYS[dk];
+  const ph = phase(p, date), day = dayDef(p, dk);
   if (!day) return [];
   const useAlt = ph.key === "build" && ph.block % 2 === 0, used = new Set<string>();
   const out: PlanItem[] = [];
@@ -152,7 +272,7 @@ export function sessionPlan(p: Profile, date: string, dk: string, s?: Session | 
 }
 
 /** Rough session length in minutes: every set plus its rest, and a couple of minutes per exercise to set up. */
-export const estMinutes = (items: PlanItem[]) => Math.round(items.reduce((a, p) => a + p.sets * (p.ex.rest + 45), 0) / 60) + items.length * 2;
+export const estMinutes = (items: PlanItem[]) => Math.round(items.reduce((a, p) => a + p.sets * ((p.ex.ss ? 0 : p.ex.rest) + 45), 0) / 60) + items.length * 2;
 export const SHORT_MIN = 30;
 const importance = (ex: Exercise) => (ex.c && ex.pri ? 3 : ex.c ? 2 : ex.pri ? 1 : 0);
 /** Which exercises stay in a short session: big priority lifts first, then the rest while it still fits in ~30 min. Started exercises always stay. */
@@ -220,7 +340,7 @@ export function missedDay(p: Profile, sessions: Record<string, Session>, today: 
   const m = monday(today);
   for (let d = m; d < today; d = addDays(d, 1)) {
     if (d < p.clearance) continue;
-    const dk = dayKey(p, d), day = DAYS[dk];
+    const dk = dayKey(p, d), day = dayDef(p, dk);
     if (!day || day.optional) continue;
     const s = sessions["s-" + d + "-" + dk];
     const any = s && Object.values(s.sets || {}).some(a => a.some(x => x.done));
@@ -233,7 +353,7 @@ export function nextFreeDay(p: Profile, from: string): string | null {
   const end = addDays(monday(from), 6);
   for (let d = addDays(from, 1); d <= end; d = addDays(d, 1)) {
     const dk = dayKey(p, d);
-    if (dk === "rest" || (DAYS[dk]?.optional)) return d;
+    if (dk === "rest" || (dayDef(p, dk)?.optional)) return d;
   }
   return null;
 }

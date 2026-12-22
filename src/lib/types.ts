@@ -24,10 +24,36 @@ export interface Profile {
   reminders?: Reminders;
   /** Weekly waist measurement: off unless turned on under Program. */
   waistOn?: boolean;
+  /** A program made with the generator. Replaces the built-in split from its start date. */
+  program?: CustomProgram;
+  /** Extra deload weeks you started yourself (the Monday of each week). */
+  deloads?: string[];
   /** First name for the greeting on Home. */
   name?: string;
   /** Milestones already celebrated (ids from home.ts). */
   milestonesSeen?: string[];
+}
+
+/** Your answers in the new-program generator. */
+export interface GenAnswers {
+  level: "beginner" | "intermediate" | "advanced";
+  /** Lifting weekdays, Monday = 0 … Sunday = 6. */
+  days: number[];
+  /** Muscles to prioritise (up to 3). */
+  focus: string[];
+  split: "auto" | "full" | "ul" | "ppl";
+  minutes: 45 | 60 | 75;
+}
+/** One training day of a generated program. Items are objects (not tuples) because Firestore can't store nested arrays. */
+export interface ProgramDay { name: string; focus: string; items: { m: string; a?: string; s?: number }[] }
+export interface CustomProgram {
+  name: string; created: string;
+  /** The Monday it takes effect; build blocks of 6 weeks count from here. */
+  start: string;
+  /** Day key per weekday (Monday first): a key of `days`, "rest" or "mt". */
+  schedule: string[];
+  days: Record<string, ProgramDay>;
+  answers: GenAnswers;
 }
 
 export type ReminderKey = "weigh" | "streak" | "workout" | "food" | "checkin";

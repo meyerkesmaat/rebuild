@@ -5,7 +5,9 @@ import { isLocalMode, useStore } from "../lib/store.tsx";
 import { RemindersCard } from "../ui/reminders.tsx";
 import { FitbitCard } from "../ui/fitbit.tsx";
 import { addDays, fmt, monday, WD } from "../lib/dates.ts";
-import { buildStart, DAYS, EX, phase, SCHEDULE } from "../lib/program.ts";
+import { buildStart, customOn, dayDef, EX, phase, scheduledDay } from "../lib/program.ts";
+import { ProgramGenerator } from "../ui/generator.tsx";
+import { LibraryList } from "../ui/library.tsx";
 import { backupJson, bodyCsv, download, setsCsv } from "../lib/export.ts";
 import type { Theme } from "../lib/types.ts";
 import { clean, Expand, Seg, Switch, Title } from "../ui/common.tsx";
@@ -17,6 +19,8 @@ export default function Program() {
   const { profile, today } = st;
   const c = profile.clearance, m = monday(c), cur = phase(profile, today);
   const [name, setName] = useState(profile.name ?? "");
+  const [gen, setGen] = useState(false), [confirmBack, setConfirmBack] = useState(false);
+  const prog = profile.program, progOn = customOn(profile, today), wk0 = monday(progOn || !prog ? today : prog.start);
   const [hold, setHold] = useState(String(profile.holdKg || "")), [msg, setMsg] = useState(""), [hapt, setHapt] = useState(hapticsOn());
   const d = (x: string) => fmt(x, { day: "numeric", month: "short" });
   const blocks = [
@@ -32,18 +36,31 @@ export default function Program() {
 
   return <>
     <header className="head"><Title text="Program" />
-      <p className="muted small">5 days around Muay Thai · back, arms, forearms, quads first · lower-back friendly</p></header>
+      <p className="muted small">{prog ? prog.name : "5 days around Muay Thai · back, arms, forearms, quads first · lower-back friendly"}</p></header>
 
-    <section className="card"><h2>Phases</h2>
+    <section className="card">
+      <div className="row"><h2>Your program</h2>{prog && <span className="pill up">{progOn ? "generated" : "starts " + d(prog.start)}</span>}</div>
+      <p className="small muted">{!prog ? "The built-in program. When you want a change, build a new one from your experience, days, focus muscles and split."
+        : progOn ? `Block ${cur.block}, week ${cur.wk} of 6 · since ${d(prog.start)}.` : `Your new program starts ${fmt(prog.start, { weekday: "long", day: "numeric", month: "long" })}. Until then you train the current one.`}</p>
+      <div className="row start"><button className="btn sm" onClick={() => { haptic("tap"); setGen(true); }}>{prog ? "Change program" : "New program"}</button>
+        {prog && <button className="link mut" onClick={() => setConfirmBack(true)}>Back to built-in</button>}</div>
+      {confirmBack && <div className="card flat"><p className="small">Go back to the built-in program? Your logged workouts stay; only the plan changes.</p>
+        <div className="row start"><button className="btn sm" onClick={() => { haptic("tap"); st.updateProfile({ program: undefined }); setConfirmBack(false); }}>Yes, go back</button><button className="btn ghost sm" onClick={() => setConfirmBack(false)}>Keep it</button></div></div>}
+    </section>
+    {gen && <ProgramGenerator onClose={() => setGen(false)} />}
+
+    <Expand title="Exercise library"><LibraryList /></Expand>
+
+    {!progOn && <section className="card"><h2>Phases</h2>
       <ol className="ex" style={{ gap: 12 }}>{blocks.map((b, i) => <li key={b.k} style={{ display: "grid", gridTemplateColumns: "14px 1fr", gap: 10 }}>
         <span aria-hidden="true" style={{ width: 14, height: 14, marginTop: 3, borderRadius: "50%", background: i === idx ? "var(--accent)" : i < idx ? "var(--line)" : "var(--field)", border: "2px solid " + (i === idx ? "var(--accent)" : "var(--line)") }} />
         <span><b>{b.t}</b> <span className="muted small">{b.d}</span><br /><span className="small">{b.x}</span></span>
       </li>)}</ol>
-    </section>
+    </section>}
 
-    <section className="card"><h2>Weekly layout</h2>
-      <div className="vol" style={{ gridTemplateColumns: "44px 1fr" }}>{SCHEDULE.map((k, i) => {
-        const kk = k === "arms" && profile.mt ? "mt" : k, day = DAYS[kk];
+    <section className="card"><h2>Weekly layout{prog && !progOn ? " · from " + d(prog.start) : ""}</h2>
+      <div className="vol" style={{ gridTemplateColumns: "44px 1fr" }}>{WD.map((_, i) => {
+        const kk = scheduledDay(profile, addDays(wk0, i)), day = dayDef(profile, kk);
         return <span key={i} style={{ display: "contents" }}><b>{WD[i]}</b><span>{day ? <>{day.name} <span className="muted">· {day.focus}{day.optional ? " (optional)" : ""}</span></> : kk === "mt" ? "Muay Thai" : "Rest"}{profile.mt && i === 1 && <span className="muted"> + Muay Thai</span>}</span></span>;
       })}</div>
     </section>
@@ -96,7 +113,7 @@ export default function Program() {
 
     <section className="card"><h2>Your data</h2>
       <div className="row start">
-        <button className="btn ghost sm" onClick={() => download(`rebuild-sets-${stamp}.csv`, setsCsv(st.sessions))}>Sets (CSV)</button>
+        <button className="btn ghost sm" onClick={() => download(`rebuild-sets-${stamp}.csv`, setsCsv(st.sessions, profile))}>Sets (CSV)</button>
         <button className="btn ghost sm" onClick={() => download(`rebuild-body-${stamp}.csv`, bodyCsv(st.body))}>Body (CSV)</button>
         <button className="btn ghost sm" onClick={() => download(`rebuild-backup-${stamp}.json`, backupJson(profile, st.sessions, st.body, st.checkins), "application/json")}>Full backup (JSON)</button>
       </div>

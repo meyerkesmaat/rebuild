@@ -1,6 +1,6 @@
 // Home screen logic: the daily coach line, milestones, block progress and which card goes first.
 import { addDays, daysBetween, fmt, monday } from "./dates.ts";
-import { buildStart, DAYS, dayKey, EX, phase, sessionPlan } from "./program.ts";
+import { buildStart, dayDef, dayKey, EX, phase, sessionPlan } from "./program.ts";
 import { goodSet, plan, sessionPRs } from "./progression.ts";
 import { streak } from "./body.ts";
 import type { Ctx, Session } from "./types.ts";
@@ -14,7 +14,7 @@ const fmtMin = (m: number) => `${Math.floor(m / 60)}h ${String(m % 60).padStart(
 
 /** One short, personal line under the greeting. */
 export function coachLine(ctx: Ctx, gh?: GhData | null): string {
-  const { profile, sessions, today } = ctx, ph = phase(profile, today), dk = dayKey(profile, today), day = DAYS[dk];
+  const { profile, sessions, today } = ctx, ph = phase(profile, today), dk = dayKey(profile, today), day = dayDef(profile, dk);
   if (ph.key === "recovery") { const n = daysBetween(today, profile.clearance); return `${n} day${n === 1 ? "" : "s"} until you're cleared. Protein and walks for now.`; }
   const s = sessions[`s-${today}-${dk}`], sleep = gh?.days[today]?.sleepMin;
   if (day && s?.finishedAt) return "Workout done. Protein and sleep do the rest.";
@@ -76,7 +76,7 @@ export function weekDots(ctx: Ctx) {
   return Array.from({ length: 7 }, (_, i) => {
     const d = addDays(m, i), dk = dayKey(profile, d);
     const did = Object.values(sessions).some(s => s.date === d && trained(s));
-    const plannedDay = !!DAYS[dk] && !DAYS[dk].optional && !!profile.clearance && d >= profile.clearance;
+    const plannedDay = !!dayDef(profile, dk) && !dayDef(profile, dk).optional && !!profile.clearance && d >= profile.clearance;
     return { d, did, planned: plannedDay, mt: dk === "mt", weighed: !!body[d]?.w, future: d > today, today: d === today };
   });
 }

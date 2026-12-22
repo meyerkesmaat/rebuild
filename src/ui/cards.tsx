@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../lib/store.tsx";
-import { addDays, daysBetween, fmt } from "../lib/dates.ts";
+import { addDays, daysBetween, fmt, monday } from "../lib/dates.ts";
+import { fatigue } from "../lib/progression.ts";
 import { lastWaist, streak, TAGS, trendMap } from "../lib/body.ts";
-import { DAYS, dayKey, EX, missedDay, nextFreeDay } from "../lib/program.ts";
+import { dayDef, dayKey, EX, missedDay, nextFreeDay } from "../lib/program.ts";
 import { weekRecap } from "../lib/recap.ts";
 import { useHealth } from "../lib/useHealth.ts";
 import { fmtSleep } from "../lib/ghParse.ts";
@@ -123,14 +124,14 @@ export function RescheduleCard() {
   if (todayS && Object.values(todayS.sets || {}).some(a => a.some(x => x.done))) return null;
   const doToday = () => { haptic("tap");
     const o = { ...profile.overrides, [today]: m.dk, [m.date]: "moved" };
-    if (DAYS[todayDk] && !DAYS[todayDk].optional) { const free = nextFreeDay({ ...profile, overrides: o }, today); if (free) o[free] = todayDk; }
+    if (dayDef(profile, todayDk) && !dayDef(profile, todayDk).optional) { const free = nextFreeDay({ ...profile, overrides: o }, today); if (free) o[free] = todayDk; }
     updateProfile({ overrides: o });
   };
-  const free = DAYS[todayDk] && !DAYS[todayDk].optional ? nextFreeDay(profile, today) : null;
+  const free = dayDef(profile, todayDk) && !dayDef(profile, todayDk).optional ? nextFreeDay(profile, today) : null;
   return <section className="card">
-    <h2>Missed {DAYS[m.dk].name} on {fmt(m.date, { weekday: "long" })}</h2>
-    <p className="small muted">{DAYS[todayDk] && !DAYS[todayDk].optional ? `${DAYS[todayDk].name} ${free ? "moves to " + fmt(free, { weekday: "long" }) : "drops out this week"}.` : "Fits today without moving anything."}</p>
-    <div className="row start"><button className="btn sm" onClick={doToday}>Do {DAYS[m.dk].name} today</button>
+    <h2>Missed {dayDef(profile, m.dk).name} on {fmt(m.date, { weekday: "long" })}</h2>
+    <p className="small muted">{dayDef(profile, todayDk) && !dayDef(profile, todayDk).optional ? `${dayDef(profile, todayDk).name} ${free ? "moves to " + fmt(free, { weekday: "long" }) : "drops out this week"}.` : "Fits today without moving anything."}</p>
+    <div className="row start"><button className="btn sm" onClick={doToday}>Do {dayDef(profile, m.dk).name} today</button>
       <button className="btn ghost sm" onClick={() => { haptic("tap"); updateProfile({ overrides: { ...profile.overrides, [m.date]: "skipped" } }); }}>Skip it</button></div>
   </section>;
 }
@@ -169,5 +170,26 @@ export function RecapCard() {
       r.steps ? `${r.steps.toLocaleString("en-GB")} steps/day` : null
     ].filter(Boolean).join(" · ") || "Log your weight and workouts to see more here."}</p>
     <p className="xs muted">{r.workouts >= r.planned && r.planned ? "Every planned workout done. That's how it's built." : r.workouts ? "Next week: aim for every planned session." : "New week tomorrow. Start fresh."}</p>
+  </section>;
+}
+
+/** Three or more big lifts dropped this week: offer a deload now. Also shows (and can cancel) a deload you started yourself. */
+export function FatigueCard() {
+  const st = useStore(), { profile, today } = st, wk = monday(today), mine = !!profile.deloads?.includes(wk);
+  const key = "rebuild-fatigue-" + wk;
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
+  if (mine) return <section className="card">
+    <div className="row"><h2>Deload week</h2><span className="pill warn">started by you</span></div>
+    <p className="small muted">One easy set per exercise, about 10% lighter, 3 reps short of failure. Next week you pick up where you left off.</p>
+    <button className="link mut" style={{ alignSelf: "flex-start" }} onClick={() => { haptic("tap"); st.updateProfile({ deloads: (profile.deloads || []).filter(d => d !== wk) }); }}>Cancel deload</button>
+  </section>;
+  const down = hidden ? [] : fatigue(st.ctx, today);
+  if (!down.length) return null;
+  return <section className="card" style={{ border: "2px solid var(--warn)" }}>
+    <div className="row"><h2>Fatigue is building</h2><span className="pill warn">{down.length} lifts down</span></div>
+    <p className="small">{down.slice(0, 3).map(id => EX[id].n.split(",")[0]).join(", ")}{down.length > 3 ? ` +${down.length - 3}` : ""} dropped this week. That usually means fatigue, not lost muscle.</p>
+    <p className="small muted">Deload now: one easy set each for the rest of this week. Next week you restart from your numbers before the dip.</p>
+    <div className="row start"><button className="btn sm" onClick={() => { haptic("success"); st.updateProfile({ deloads: [...(profile.deloads || []), wk] }); }}>Start deload</button>
+      <button className="btn ghost sm" onClick={() => { haptic("tap"); setHidden(true); try { localStorage.setItem(key, "1"); } catch { /* ignore */ } }}>Not now</button></div>
   </section>;
 }

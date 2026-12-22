@@ -2,9 +2,11 @@ import { useRef, useState } from "react";
 import type { Nav } from "../App.tsx";
 import { emptySession, sid, useStore } from "../lib/store.tsx";
 import { addDays, daysBetween, fmt, monday, parse, todayIso, WD } from "../lib/dates.ts";
-import { coachNotes, coachShort, DAYS, dayKey, estMinutes, EX, phase, r1, SHORT_MIN, sessionPlan, stepFor, targetRir, techText, thaiDay, warmupText, type Exercise, type PlanItem } from "../lib/program.ts";
+import { coachNotes, coachShort, dayDef, dayKey, estMinutes, EX, phase, r1, SHORT_MIN, sessionPlan, stepFor, targetRir, techText, thaiDay, warmupText, type Exercise, type PlanItem } from "../lib/program.ts";
 import { CUES } from "../lib/cues.ts";
-import { ThaiLog } from "../ui/cards.tsx";
+import { FatigueCard, ThaiLog } from "../ui/cards.tsx";
+import { ExFigure, WatchHow } from "../ui/figure.tsx";
+import { exTags } from "../ui/library.tsx";
 import { e1Trend, goodSet, history, plan, sessionPRs, sessionVolume, stalled, type Badge, type Plan } from "../lib/progression.ts";
 import type { Session } from "../lib/types.ts";
 import { useTimer } from "../ui/timer.tsx";
@@ -17,7 +19,7 @@ import { NumInput, NumPad } from "../ui/numpad.tsx";
 import { useHealth } from "../lib/useHealth.ts";
 import { fmtSleep, rhrDelta, sleepScore } from "../lib/googleHealth.ts";
 
-const BADGE: Record<Badge, [string, string]> = { up: ["up", "↑ weight up"], down: ["warn", "↓ lighter"], hold: ["", "same weight"], deload: ["warn", "deload"], cap: ["warn", "capped"], new: ["", "first time"], flag: ["bad", "easier"] };
+const BADGE: Record<Badge, [string, string]> = { up: ["up", "↑ weight up"], down: ["warn", "↓ lighter"], hold: ["", "same weight"], deload: ["warn", "deload"], cap: ["warn", "capped"], new: ["", "first time"], flag: ["bad", "easier"], ease: ["warn", "easing back in"] };
 /** The one line that matters per exercise: what to lift today. Details live behind "Why?". */
 function headline(pg: Plan, ex: Exercise, n: number): string {
   const [lo, hi] = ex.r, w0 = pg.ws[0], r0 = pg.reps[0];
@@ -60,7 +62,7 @@ export default function Workout({ nav }: { nav: Nav }) {
 function WorkoutDay({ nav }: { nav: Nav }) {
   const st = useStore();
   const { profile, sessions, today } = st;
-  const date = nav.date, dk = dayKey(profile, date), ph = phase(profile, date), day = DAYS[dk];
+  const date = nav.date, dk = dayKey(profile, date), ph = phase(profile, date), day = dayDef(profile, dk);
   const id = sid(date, dk), s = sessions[id];
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [summary, setSummary] = useState(false);
@@ -71,14 +73,14 @@ function WorkoutDay({ nav }: { nav: Nav }) {
   if (ph.key === "recovery") {
     const left = daysBetween(date, profile.clearance);
     const first: [string, string][] = [];
-    for (let d = profile.clearance, i = 0; first.length < 3 && i < 10; d = addDays(d, 1), i++) { const k = dayKey(profile, d); if (DAYS[k]) first.push([d, k]); }
+    for (let d = profile.clearance, i = 0; first.length < 3 && i < 10; d = addDays(d, 1), i++) { const k = dayKey(profile, d); if (dayDef(profile, k)) first.push([d, k]); }
     return <>{strip}
       <header className="head"><span className="eyebrow">Recovery · {fmt(date, { weekday: "long", day: "numeric", month: "short" })}</span>
         <Title text={`${left} day${left === 1 ? "" : "s"} to go`} />
         <p className="muted">Cleared to train from {fmt(profile.clearance, { weekday: "long", day: "numeric", month: "long" })}.{profile.surgeryDate ? ` You are ${Math.floor(daysBetween(profile.surgeryDate, date) / 7)} weeks and ${daysBetween(profile.surgeryDate, date) % 7} days post-op.` : ""}</p></header>
       <div className="coach"><div><b>Recovery comes first.</b> No gym work until your surgeon clears you. Hold your weight around {profile.holdKg} kg: you keep muscle without adding fat.</div></div>
       <section className="card"><h2>Your first sessions</h2>
-        {first.map(([d, k]) => <div className="row" key={d}><span><b>{DAYS[k].name}</b> <span className="muted small">{DAYS[k].focus}</span></span><button className="btn ghost sm" onClick={() => nav.setDate(d)}>{fmt(d)}</button></div>)}
+        {first.map(([d, k]) => <div className="row" key={d}><span><b>{dayDef(profile, k).name}</b> <span className="muted small">{dayDef(profile, k).focus}</span></span><button className="btn ghost sm" onClick={() => nav.setDate(d)}>{fmt(d)}</button></div>)}
       </section></>;
   }
 
@@ -97,7 +99,10 @@ function WorkoutDay({ nav }: { nav: Nav }) {
   const mins = estMinutes(active), fullMins = estMinutes(sessionPlan(profile, date, dk, s ? { ...s, short: false } : s).filter(p => !p.skipped));
   const rpes = [...new Set(active.map(p => 10 - targetRir(p.ex, ph)))].sort();
   const firstOpen = active.findIndex(p => doneCount(s, p.id) < p.sets);
-  const isOpen = (p: PlanItem) => open[p.base] ?? (!p.skipped && active[firstOpen]?.base === p.base);
+  // In a superset the second exercise is "now" as soon as it's behind the first one.
+  const cur = active[firstOpen], curPartner = cur?.ex.ss ? active.find(q => q.id === cur.ex.ss) : undefined;
+  const nowBase = curPartner && doneCount(s, curPartner.id) < doneCount(s, cur.id) ? curPartner.base : cur?.base;
+  const isOpen = (p: PlanItem) => open[p.base] ?? (!p.skipped && (nowBase === p.base || cur?.base === p.base));
   const showCheckin = date === today && !s?.checkin && done === 0 && !s?.finishedAt;
   const ey = ph.key === "re" ? `Re-entry · week ${ph.wk} of 3` : `${ph.name} · week ${ph.wk}${ph.deload ? " · deload" : ""}`;
 
@@ -123,6 +128,7 @@ function WorkoutDay({ nav }: { nav: Nav }) {
         {profile.mt && parse(date).getDay() === 2 && <span className="chip warn">Muay Thai tonight</span>}
       </div>
     </header>
+    {date === today && <FatigueCard />}
     {showCheckin && <CheckinPrompt onDone={(c, light) => { haptic("tap"); mut(x => { x.checkin = c; x.light = light; x.startedAt = x.startedAt ?? Date.now(); }, 100); }} />}
     <Coach short={coachShort(profile, date)} notes={coachNotes(profile, date, dk)} />
     <section className="card" style={{ gap: 6 }}>
@@ -130,8 +136,8 @@ function WorkoutDay({ nav }: { nav: Nav }) {
       <div className="bar"><i style={{ width: `${total ? (done / total) * 100 : 0}%` }} /></div>
     </section>
     <ol className="ex">
-      {pl.map((p, i) => <ExerciseCard key={p.base} p={p} i={i} pl={pl} date={date} s={s} mut={mut} now={!s?.finishedAt && active[firstOpen]?.base === p.base}
-        open={isOpen(p)} setOpen={v => setOpen(o => ({ ...o, [p.base]: v }))}
+      {pl.map((p, i) => <ExerciseCard key={p.base} p={p} i={i} pl={pl} date={date} s={s} mut={mut} now={!s?.finishedAt && nowBase === p.base}
+        open={isOpen(p)} setOpen={v => setOpen(o => ({ ...o, [p.base]: v }))} openOther={base => setOpen(o => ({ ...o, [base]: true }))}
         onMove={dir => move(p, dir)}
         onComplete={() => { const nx = pl.slice(i + 1).find(q => !q.skipped && doneCount(s, q.id) < q.sets) ?? pl.find(q => !q.skipped && q.base !== p.base && doneCount(s, q.id) < q.sets); setOpen(o => ({ ...o, [p.base]: false, ...(nx ? { [nx.base]: true } : {}) })); }} />)}
     </ol>
@@ -158,7 +164,7 @@ function WeekStrip({ date, setDate }: { date: string; setDate: (d: string) => vo
     {Array.from({ length: 7 }, (_, i) => {
       const d = addDays(m, i), k = dayKey(profile, d), x = sessions[`s-${d}-${k}`];
       const did = x && Object.values(x.sets || {}).some(a => a.some(y => y.done));
-      const train = !!DAYS[k] && d >= profile.clearance;
+      const train = !!dayDef(profile, k) && d >= profile.clearance;
       return <button key={d} onClick={() => { if (d !== date) haptic("tick"); setDate(d); }} aria-current={d === date ? "date" : undefined}
         style={{ flex: 1, border: 0, borderRadius: 12, padding: "6px 0", background: d === date ? "var(--accent)" : "var(--surface)", color: d === date ? "var(--on-accent)" : "var(--ink)", outline: d === today && d !== date ? "2px solid var(--accent)" : "none", minWidth: 0 }}>
         <span style={{ display: "block", fontSize: ".68rem", fontWeight: 700, opacity: .8 }}>{WD[i]}</span>
@@ -192,12 +198,12 @@ function CheckinPrompt({ onDone }: { onDone: (c: { sleep: number; soreness: numb
   </section>;
 }
 
-interface CardProps { p: PlanItem; i: number; pl: PlanItem[]; date: string; s?: Session; mut: (fn: (x: Session) => void, delay?: number) => void; open: boolean; now?: boolean; setOpen: (v: boolean) => void; onMove: (d: -1 | 1) => void; onComplete: () => void }
+interface CardProps { p: PlanItem; i: number; pl: PlanItem[]; date: string; s?: Session; mut: (fn: (x: Session) => void, delay?: number) => void; open: boolean; now?: boolean; setOpen: (v: boolean) => void; openOther: (base: string) => void; onMove: (d: -1 | 1) => void; onComplete: () => void }
 
-function ExerciseCard({ p, i, pl, date, s, mut, open, now, setOpen, onMove, onComplete }: CardProps) {
+function ExerciseCard({ p, i, pl, date, s, mut, open, now, setOpen, openOther, onMove, onComplete }: CardProps) {
   const st = useStore(), timer = useTimer();
   const { profile } = st;
-  const ex = p.ex, step = stepFor(profile, p.id), pg = plan(st.ctx, p, date), ph = phase(profile, date);
+  const ex = p.ex, step = stepFor(profile, p.id), pg = plan(st.ctx, p, date, s), ph = phase(profile, date);
   const logged = s?.sets[p.id] || [], n = Math.max(p.sets, logged.length), dn = logged.filter(x => x.done).length, complete = dn >= p.sets;
   const firstForMuscle = pl.findIndex(q => !q.skipped && q.ex.m === ex.m) === i;
   const warm = warmupText(ex, firstForMuscle, +(pg.ws[0] || 0), step), tech = techText(ex, ph);
@@ -211,7 +217,7 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, now, setOpen, onMove, onCo
   const setField = (k: number, f: "w" | "r" | "rpe", v: string, delay = 700) => mut(x => { ensure(x, k)[k][f] = v; }, delay);
   const bumpW = (k: number, d: 1 | -1) => { const cur = parseFloat(shownW(k)) || 0; setField(k, "w", String(r1(cur + d * step)), 400); roll(`w-${p.base}-${k}`, d); haptic("tick"); };
   const bumpR = (k: number, d: 1 | -1) => { const cur = parseInt(logged[k]?.r || pg.reps[k] || String(ex.r[0]), 10) || 0; setField(k, "r", String(Math.max(0, cur + d)), 400); roll(`r-${p.base}-${k}`, d); haptic("tick"); };
-  const [why, setWhy] = useState(false), [how, setHow] = useState(false);
+  const [why, setWhy] = useState(false), [how, setHow] = useState(() => pg.badge === "new");
   const cues = CUES[p.id], stuck = ph.key === "build" && !ph.deload && !logged.some(x => x.w !== "") ? stalled(st.ctx, p.id, date) : null;
   const resetLighter = () => { haptic("tap"); mut(x => { for (let k = 0; k < p.sets; k++) { const w = parseFloat(planW(k)); if (w > 0) ensure(x, k)[k].w = String(r1(Math.max(step, Math.round((w * 0.9) / step) * step))); } }, 100); };
   const head = headline(pg, ex, p.sets);
@@ -230,6 +236,8 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, now, setOpen, onMove, onCo
     else { st.updateProfile({ unavailable: { ...profile.unavailable, [p.id]: true }, replacements: { ...profile.replacements, [p.id]: id } }); if (p.swappedFrom) mut(x => { delete x.swaps[p.base]; }, 100); }
     setReplace(null);
   };
+  // Superset: "partner" comes right after this exercise without rest; "lead" is the one this exercise follows.
+  const partner = ex.ss ? pl.find(q => q.id === ex.ss && !q.skipped) : undefined, lead = pl.find(q => q.ex.ss === p.id && !q.skipped);
   const tick = (k: number) => {
     const L = logged[k];
     if (L?.done) { undo(k); return; }
@@ -241,8 +249,13 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, now, setOpen, onMove, onCo
     const nx = pl.slice(i + 1).find(q => !q.skipped && doneCount(s, q.id) < q.sets);
     const next = dn + 1 < p.sets ? `${ex.bo && p.sets > 1 ? "Back-off set" : `Set ${k + 2}`} · ${shownW(k + 1) ? shownW(k + 1) + " kg × " : ""}${logged[k + 1]?.r || pg.reps[k + 1] || ex.r[0]}`
       : nx ? `Next: ${nx.ex.n}` : "Last exercise done";
-    timer.start(ex.rest, ex.n, next);
-    if (dn + 1 >= p.sets) onComplete();
+    if (partner && doneCount(s, partner.id) <= k) { // first half of a superset: no rest, on to the second half
+      if (dn + 1 >= p.sets) onComplete(); else openOther(partner.base);
+      return;
+    }
+    const backToLead = lead && doneCount(s, lead.id) < lead.sets;
+    timer.start(ex.rest, lead ? `${lead.ex.n} + ${ex.n}` : ex.n, backToLead ? `Next round: ${lead.ex.n}` : next);
+    if (dn + 1 >= p.sets) onComplete(); else if (backToLead) openOther(lead.base);
   };
 
   if (p.skipped) return <li className="exc skipped"><div className="row"><span><b>{ex.n}</b> <span className="muted small">· {p.dropped ? "dropped for time" : "skipped"}</span></span>
@@ -262,6 +275,7 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, now, setOpen, onMove, onCo
         <span className="dots" aria-label={`${Math.min(dn, p.sets)} of ${p.sets} sets done`}>{Array.from({ length: p.sets }, (_, k) => <i key={k} className={k < dn ? "on" : ""} />)}</span></span>
     </button>
     <Collapse open={open}>
+      {(partner || lead) && <p className="sslink xs"><b>Superset</b> {partner ? `No rest: go straight to ${partner.ex.n} after each set.` : `Second half, right after ${lead!.ex.n}. Rest after this one.`}</p>}
       <div className={"target" + (pg.caution ? " cap" : "")}>
         <Rich html={head} />
         <span className="row" style={{ gap: 12, flexWrap: "nowrap" }}>
@@ -269,7 +283,8 @@ function ExerciseCard({ p, i, pl, date, s, mut, open, now, setOpen, onMove, onCo
           <button className="link mut" aria-expanded={why} onClick={() => { setWhy(!why); if (!why) setHow(false); }}>{why ? "Hide" : "Why?"}</button>
         </span>
       </div>
-      {cues && <Collapse open={how}><ul className="cues">{cues.map(c => <li key={c}>{c}</li>)}</ul></Collapse>}
+      {cues && <Collapse open={how}><div className="howrow"><ExFigure id={p.id} size={84} />
+        <div className="stack" style={{ gap: 6, flex: 1, minWidth: 0 }}><ul className="cues">{cues.map(c => <li key={c}>{c}</li>)}</ul><WatchHow id={p.id} /></div></div></Collapse>}
       {stuck && <div className="stall">
         <span className="small"><b>Stuck for {stuck} sessions.</b> {p.other ? `Switch to ${EX[p.other].n} for a fresh stimulus, or reset 10% lighter and build back up.` : "Reset 10% lighter and build back up; you'll pass this weight within a few weeks."}</span>
         <span className="row start" style={{ gap: 14 }}><button className="link" onClick={resetLighter}>Reset 10% lighter</button>
@@ -370,15 +385,16 @@ function ReplacementSheet({ mode, p, pl, onPick, onClose }: { mode: "swap" | "gy
   const used = new Set(pl.map(q => q.id));
   const ex = p.ex;
   const cands = Object.keys(EX).filter(id => EX[id].m === ex.m && id !== p.id && !profile.unavailable?.[id] && !used.has(id) && !(EX[id].chest && !ex.chest));
-  const suggested = (p.other && cands.includes(p.other)) ? p.other : cands.find(id => !!EX[id].c === !!ex.c) ?? cands[0];
-  const ordered = [...cands].sort((a, b) => (a === suggested ? -1 : b === suggested ? 1 : 0) || (Number(!!EX[b].c === !!ex.c) - Number(!!EX[a].c === !!ex.c)) || EX[a].n.localeCompare(EX[b].n));
+  const suggested = (p.other && cands.includes(p.other)) ? p.other : cands.find(id => !EX[id].lb && !!EX[id].c === !!ex.c) ?? cands.find(id => !EX[id].lb) ?? cands[0];
+  const ordered = [...cands].sort((a, b) => (a === suggested ? -1 : b === suggested ? 1 : 0) || (Number(!!EX[a].lb) - Number(!!EX[b].lb)) || (Number(!!EX[b].c === !!ex.c) - Number(!!EX[a].c === !!ex.c)) || EX[a].n.localeCompare(EX[b].n));
   const lastOf = (id: string) => { const h = Object.values(sessions).filter(s => (s.sets?.[id] || []).some(x => x.done)).sort((a, b) => (a.date < b.date ? 1 : -1))[0]; const x = h?.sets[id].find(y => y.done); return x ? `last ${x.w}×${x.r}` : ""; };
   return <Modal label={mode === "swap" ? "Swap for today" : "Replace for good"} onClose={onClose}>
     <div className="head"><h2>{mode === "swap" ? "Swap for today" : "Replace for good"}</h2>
       <p className="small muted">{mode === "swap" ? `Instead of ${ex.n}, just for this workout.` : `Don't like it, or your gym doesn't have it? ${ex.n} is replaced in every workout from now on. Put it back any time under Program → Replaced exercises.`}</p></div>
     {ordered.length ? <div className="menu" role="listbox">
       {ordered.map(id => <button key={id} role="option" aria-selected={false} onClick={() => onPick(id)}>
-        <span><b>{EX[id].n}</b><br /><span className="xs muted">{EX[id].c ? "Big lift" : "Isolation"}{lastOf(id) ? " · " + lastOf(id) : ""}</span></span>
+        <span className="row start" style={{ flexWrap: "nowrap", gap: 12 }}><ExFigure id={id} size={48} />
+          <span><b>{EX[id].n}</b><br /><span className="xs muted">{exTags(id)}{lastOf(id) ? " · " + lastOf(id) : ""}</span></span></span>
         {id === suggested && <span className="pill up">Suggested</span>}
       </button>)}
     </div> : <p className="small muted">No other {ex.m.toLowerCase()} exercises available. Put one back under Program.</p>}
@@ -386,7 +402,7 @@ function ReplacementSheet({ mode, p, pl, onPick, onClose }: { mode: "swap" | "gy
 }
 
 function Summary({ s, pl, onClose }: { s: Session; pl: PlanItem[]; onClose: () => void }) {
-  const { sessions } = useStore();
+  const { sessions, profile } = useStore();
   const prs = sessionPRs(sessions, s), vol = sessionVolume(s);
   const prev = Object.values(sessions).filter(x => x.day === s.day && x.date < s.date && Object.values(x.sets || {}).some(a => a.some(y => y.done))).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
   const pvol = prev ? sessionVolume(prev) : 0;
@@ -402,7 +418,7 @@ function Summary({ s, pl, onClose }: { s: Session; pl: PlanItem[]; onClose: () =
   });
   return <Modal label="Workout summary" onClose={onClose}>
     {prs.length > 0 && <Confetti />}
-    <div className="head"><span className="eyebrow">{DAYS[s.day]?.name} · {fmt(s.date)}</span><h1>{prs.length ? "New records!" : "Workout done"}</h1></div>
+    <div className="head"><span className="eyebrow">{dayDef(profile, s.day)?.name} · {fmt(s.date)}</span><h1>{prs.length ? "New records!" : "Workout done"}</h1></div>
     <div className="stats">
       <div className="stat"><b>{mins != null ? <CountUp value={mins} /> : "–"}</b><span>minutes</span></div>
       <div className="stat"><b><CountUp value={setsDone} duration={500} />/{setsPlan}</b><span>sets</span></div>

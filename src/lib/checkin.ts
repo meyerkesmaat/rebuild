@@ -1,6 +1,6 @@
 import { addDays, monday } from "./dates.ts";
 import { calorieAdvice, currentKcalTarget, protHit, trendMap, verdictAt } from "./body.ts";
-import { DAYS, dayKey } from "./program.ts";
+import { dayDef, dayKey } from "./program.ts";
 import type { Ctx, WeeklyCheckin } from "./types.ts";
 
 /** Review of the week before the current one. */
@@ -10,7 +10,7 @@ export function weeklyReview(ctx: Ctx): WeeklyCheckin {
   let workouts = 0, planned = 0, weighins = 0, foodDays = 0, proteinDays = 0;
   for (let d = start; d <= end; d = addDays(d, 1)) {
     const dk = dayKey(profile, d);
-    if (profile.clearance && d >= profile.clearance && DAYS[dk] && !DAYS[dk].optional) {
+    if (profile.clearance && d >= profile.clearance && dayDef(profile, dk) && !dayDef(profile, dk).optional) {
       planned++;
       const s = sessions[`s-${d}-${dk}`];
       if (s && Object.values(s.sets || {}).some(a => a.some(x => x.done))) workouts++;

@@ -1,7 +1,7 @@
 // Which reminders are due, shared by the app (settings screen) and the scheduled sender (scripts/send-reminders.ts).
 import { wdIdx } from "./dates.ts";
 import { streak } from "./body.ts";
-import { DAYS, dayKey } from "./program.ts";
+import { dayDef, dayKey } from "./program.ts";
 import { checkinDue } from "./checkin.ts";
 import type { Ctx, ReminderKey, WeeklyCheckin } from "./types.ts";
 
@@ -28,7 +28,7 @@ export function reminderMessage(key: ReminderKey, ctx: Ctx, checkins: Record<str
       return s >= 3 ? { title: `Keep your ${s}-day streak`, body: "You haven't weighed in yet today. Log it now so the streak stays alive.", url: "#home" } : null;
     }
     case "workout": {
-      const dk = dayKey(profile, date), day = DAYS[dk];
+      const dk = dayKey(profile, date), day = dayDef(profile, dk);
       if (!day || day.optional || !profile.clearance || date < profile.clearance) return null;
       const s = sessions[`s-${date}-${dk}`];
       if (s?.finishedAt || (s && Object.values(s.sets || {}).some(a => a.some(x => x.done)))) return null;

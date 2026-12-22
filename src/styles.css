@@ -458,3 +458,45 @@ html, body { overflow-x: clip; }
 .exinfo .trendlbl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .exinfo b { white-space: nowrap; }
 .exinfo svg { flex: none; }
+
+/* Done-set highlight stays inside the row, so the folding card can't cut off its rounded corners. */
+.setrow { padding: 8px 8px; }
+.setrow::before { inset: 2px 0; border-radius: 12px; }
+.collabel { padding: 0 8px; }
+.swipewrap { border-radius: 12px; overflow: hidden; }
+
+/* Superset link */
+.sslink { margin: 0; background: var(--field); border-radius: 10px; padding: 6px 10px; color: var(--muted); }
+.sslink b { color: var(--ink); text-transform: uppercase; letter-spacing: .04em; font-size: .68rem; margin-right: 4px; }
+
+/* Program generator */
+.daypick { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.daypick button { border: 0; border-radius: 12px; padding: 10px 0; background: var(--field); color: var(--muted); font: inherit; font-size: .8rem; font-weight: 700; -webkit-tap-highlight-color: transparent; transition: background-color .15s, color .15s, transform .15s; }
+.daypick button[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+.daypick button:active { transform: scale(.94); }
+.tag:disabled { opacity: .4; }
+.genprev { display: flex; flex-direction: column; gap: 6px; background: var(--surface); border-radius: 16px; padding: 12px; box-shadow: inset 0 0 0 1px var(--line); }
+.genday { display: grid; grid-template-columns: 40px 1fr; gap: 8px; align-items: baseline; font-size: .88rem; }
+.genday .wdl { font-weight: 700; color: var(--muted); font-size: .78rem; }
+.genday summary { cursor: pointer; list-style: none; }
+.genday summary::-webkit-details-marker { display: none; }
+.genday summary::after { content: " ›"; color: var(--muted); }
+.genday details[open] summary::after { content: " ⌄"; }
+.genday ol { margin: 4px 0 6px; padding-left: 18px; display: flex; flex-direction: column; gap: 2px; font-size: .84rem; }
+.tag.pick[aria-pressed="true"] { background: var(--ink); color: var(--bg); box-shadow: none; }
+
+/* Exercise figures */
+.exfig { flex: none; background: var(--field); border-radius: 12px; display: block; }
+.exfig .fb { stroke: var(--ink); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; fill: none; }
+.exfig .fe { stroke: var(--muted); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; fill: none; opacity: .8; }
+.exfig .fg { stroke: var(--signal); stroke-width: 6; stroke-linecap: round; fill: none; }
+.exfig .fh { fill: var(--ink); }
+.watch { display: inline-flex; align-items: center; gap: 5px; }
+.infofig { display: flex; justify-content: center; }
+.liblist { display: flex; flex-direction: column; }
+.liblist button { display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 8px 0; text-align: left; font: inherit; color: var(--ink); -webkit-tap-highlight-color: transparent; }
+.liblist button + button { border-top: 1px solid var(--line); }
+.liblist button:active { opacity: .6; }
+.liblist b { font-size: .92rem; }
+.howrow { display: flex; gap: 12px; align-items: flex-start; }
+.howrow .cues { flex: 1; min-width: 0; }

@@ -4,11 +4,11 @@ import type { BodyEntry, Profile, Session, WeeklyCheckin } from "./types.ts";
 const cell = (v: unknown) => { const s = v == null ? "" : String(v); return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 const csv = (rows: unknown[][]) => rows.map(r => r.map(cell).join(",")).join("\r\n");
 
-export function setsCsv(sessions: Record<string, Session>) {
+export function setsCsv(sessions: Record<string, Session>, profile?: Profile) {
   const rows: unknown[][] = [["date", "workout", "exercise", "set", "kg", "reps", "rpe", "flagged", "note"]];
   Object.values(sessions).sort((a, b) => (a.date < b.date ? -1 : 1)).forEach(s => {
     Object.entries(s.sets || {}).forEach(([id, arr]) => arr.forEach((x, i) => {
-      if (x.done) rows.push([s.date, DAYS[s.day]?.name ?? s.day, EX[id]?.n ?? id, i + 1, x.w, x.r, x.rpe, s.flags?.[id] ? "yes" : "", s.notes?.[id] ?? ""]);
+      if (x.done) rows.push([s.date, (profile?.program?.days?.[s.day] ?? DAYS[s.day])?.name ?? s.day, EX[id]?.n ?? id, i + 1, x.w, x.r, x.rpe, s.flags?.[id] ? "yes" : "", s.notes?.[id] ?? ""]);
     }));
   });
   return csv(rows);

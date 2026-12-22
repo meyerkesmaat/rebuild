@@ -1,6 +1,6 @@
 // The Sunday recap: how the week went, in one card.
 import { addDays, monday } from "./dates.ts";
-import { DAYS, dayKey, EX } from "./program.ts";
+import { dayDef, dayKey, EX } from "./program.ts";
 import { e1, goodSet, sessionPRs } from "./progression.ts";
 import { trendMap } from "./body.ts";
 import type { Ctx } from "./types.ts";
@@ -25,7 +25,7 @@ export function weekRecap(ctx: Ctx, date: string, gh?: GhData | null): Recap {
   const prs: Recap["prs"] = [], sleep: number[] = [], steps: number[] = [];
   for (let d = from; d <= date; d = addDays(d, 1)) {
     const dk = dayKey(profile, d);
-    if (profile.clearance && d >= profile.clearance && DAYS[dk] && !DAYS[dk].optional) planned++;
+    if (profile.clearance && d >= profile.clearance && dayDef(profile, dk) && !dayDef(profile, dk).optional) planned++;
     for (const s of Object.values(sessions)) {
       if (s.date !== d) continue;
       const n = Object.values(s.sets || {}).flat().filter(goodSet).length;

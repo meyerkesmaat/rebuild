@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useStore } from "../lib/store.tsx";
 import { addDays, fmt, monday, WD } from "../lib/dates.ts";
-import { DAYS, dayKey, EX, MUSCLES, sessionPlan, type Muscle } from "../lib/program.ts";
+import { dayDef, dayKey, EX, MUSCLES, sessionPlan, type Muscle } from "../lib/program.ts";
 import { e1, goodSet, prBoard } from "../lib/progression.ts";
 import type { Session } from "../lib/types.ts";
 import { LineChart, Title } from "../ui/common.tsx";
@@ -29,7 +29,7 @@ export default function Progress() {
   const m = addDays(monday(today), wkOff * 7), vol: Partial<Record<Muscle, [number, number]>> = {};
   for (let i = 0; i < 7; i++) {
     const d = addDays(m, i), dk = dayKey(profile, d);
-    if (!DAYS[dk] || d < profile.clearance) continue;
+    if (!dayDef(profile, dk) || d < profile.clearance) continue;
     const s = sessions[`s-${d}-${dk}`];
     sessionPlan(profile, d, dk, s).filter(p => !p.skipped).forEach(p => { const v = vol[p.ex.m] || (vol[p.ex.m] = [0, 0]); v[1] += p.sets; v[0] += (s?.sets[p.id] || []).filter(x => x.done).length; });
   }
@@ -99,12 +99,13 @@ function Heatmap({ vol }: { vol: Partial<Record<Muscle, [number, number]>> }) {
     {pair(14, 74, 9, 24, f("Forearms"))}
     {front ? <>
       {pair(31, 36, 18, 17, f("Chest"), 6)}
-      <rect x={38} y={55} width={24} height={30} rx={5} fill={base} />
+      <rect className="mus" style={dl()} x={38} y={55} width={24} height={30} rx={5} fill={f("Abs")} />
       {pair(17, 50, 9, 22, f("Biceps"))}
       {pair(34, 90, 14, 42, f("Quads"), 6)}
       {pair(36, 136, 10, 36, base, 5)}
     </> : <>
-      <rect className="mus" style={dl()} x={31} y={36} width={38} height={36} rx={7} fill={f("Back")} />
+      <rect className="mus" style={dl()} x={36} y={30} width={28} height={9} rx={4} fill={f("Traps")} />
+      <rect className="mus" style={dl()} x={31} y={41} width={38} height={31} rx={7} fill={f("Back")} />
       <rect x={38} y={73} width={24} height={13} rx={4} fill={base} />
       {pair(17, 50, 9, 22, f("Triceps"))}
       <rect className="mus" style={dl()} x={34} y={88} width={32} height={16} rx={7} fill={f("Glutes")} />

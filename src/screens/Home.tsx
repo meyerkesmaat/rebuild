@@ -3,14 +3,14 @@ import type { Nav } from "../App.tsx";
 import { useStore } from "../lib/store.tsx";
 import { addDays, daysBetween, fmt, wdIdx } from "../lib/dates.ts";
 import { currentKcalTarget, targetBW, trendMap, verdictAt } from "../lib/body.ts";
-import { DAYS, dayKey, phase, sessionPlan, thaiDay } from "../lib/program.ts";
+import { dayDef, dayKey, phase, sessionPlan, thaiDay } from "../lib/program.ts";
 import { todoItems, type Todo } from "../lib/todo.ts";
 import { checkinDue } from "../lib/checkin.ts";
 import { coachLine, homeOrder, type HomeCard } from "../lib/home.ts";
 import { useHealth } from "../lib/useHealth.ts";
-import { BodyCard, CheckinCard, RecapCard, RescheduleCard, ThaiLog, TodoBanner } from "../ui/cards.tsx";
+import { BodyCard, CheckinCard, FatigueCard, RecapCard, RescheduleCard, ThaiLog, TodoBanner } from "../ui/cards.tsx";
 import { Sparkline, Title } from "../ui/common.tsx";
-import { BlockLine, MilestoneCard, MonthCard, RestDayCard, Rise, RingsCard, useOpening, WeekCard } from "../ui/home.tsx";
+import { BlockLine, MilestoneCard, MonthCard, ProgramPrompt, RestDayCard, Rise, RingsCard, useOpening, WeekCard } from "../ui/home.tsx";
 
 export default function Home({ nav }: { nav: Nav }) {
   const st = useStore(), { data: gh } = useHealth();
@@ -19,7 +19,7 @@ export default function Home({ nav }: { nav: Nav }) {
   const opening = useOpening();
   const due = checkinDue(st.ctx, st.checkins);
   const todos = todoItems(st.ctx, today, due);
-  const ph = phase(profile, today), dk = dayKey(profile, today), day = DAYS[dk];
+  const ph = phase(profile, today), dk = dayKey(profile, today), day = dayDef(profile, dk);
   const s = sessions[`s-${today}-${dk}`];
   const pl = day && today >= profile.clearance ? sessionPlan(profile, today, dk, s).filter(p => !p.skipped) : [];
   const tot = pl.reduce((a, p) => a + p.sets, 0), dn = s ? pl.reduce((a, p) => a + Math.min(p.sets, (s.sets[p.id] || []).filter(x => x.done).length), 0) : 0;
@@ -61,7 +61,9 @@ export default function Home({ nav }: { nav: Nav }) {
     <TodoBanner key="todo" items={todos} onGo={onGo} />,
     <MilestoneCard key="ms" />,
     <MonthCard key="month" />,
+    <ProgramPrompt key="newprog" onOpen={() => nav.go("program")} />,
     <RescheduleCard key="res" />,
+    <FatigueCard key="fatigue" />,
     ...order.map(k => <div key={k} className="stackitem">{cards[k]}</div>),
     thaiDay(profile, today) ? (dk === "mt" ? null : <ThaiLog key="thai" date={today} />) : thaiDay(profile, addDays(today, -1)) ? <ThaiLog key="thai" date={addDays(today, -1)} /> : null,
     wdIdx(today) === 6 ? <RecapCard key="recap" /> : null,

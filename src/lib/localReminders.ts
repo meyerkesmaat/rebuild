@@ -3,7 +3,7 @@
 // so logging your weight cancels the weigh-in reminder. Future days are scheduled in advance in case the app isn't opened.
 import { LocalNotifications } from "@capacitor/local-notifications";
 import { addDays, wdIdx } from "./dates.ts";
-import { DAYS, dayKey } from "./program.ts";
+import { dayDef, dayKey } from "./program.ts";
 import { reminderMessage, REMINDER_ORDER } from "./reminders.ts";
 import { DEFAULT_REMINDERS, type Ctx, type ReminderKey, type WeeklyCheckin } from "./types.ts";
 
@@ -34,7 +34,7 @@ function futureMessage(k: ReminderKey, ctx: Ctx, date: string) {
     case "food": return { title: "Log today's food", body: "Calories and protein keep your target accurate.", url: "#home" };
     case "checkin": return wdIdx(date) === 0 ? { title: "Weekly check-in", body: "Review last week and set your calories.", url: "#home" } : null;
     case "workout": {
-      const dk = dayKey(ctx.profile, date), day = DAYS[dk];
+      const dk = dayKey(ctx.profile, date), day = dayDef(ctx.profile, dk);
       if (!day || day.optional || !ctx.profile.clearance || date < ctx.profile.clearance) return null;
       return { title: `${day.name} day`, body: `${day.focus}. Time to train?`, url: "#workout" };
     }

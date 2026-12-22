@@ -1,7 +1,8 @@
-import { phase, r1, stepFor, targetRir, type PlanItem } from "./program.ts";
+import { EX, phase, r1, stepFor, targetRir, type PlanItem } from "./program.ts";
+import { addDays, daysBetween, monday } from "./dates.ts";
 import type { Ctx, Session, SetEntry } from "./types.ts";
 
-export type Badge = "up" | "down" | "hold" | "deload" | "cap" | "new" | "flag";
+export type Badge = "up" | "down" | "hold" | "deload" | "cap" | "new" | "flag" | "ease";
 export interface Plan {
   tRpe: number;
   /** Planned weight per set ("" when unknown). */
@@ -13,6 +14,8 @@ export interface Plan {
   text: string;
   last: { w: number; r: number; rpe: number | null }[];
   caution?: boolean;
+  /** The back-off set was recalculated from today's top set. */
+  live?: boolean;
 }
 
 export const goodSet = (x?: SetEntry) =>
@@ -25,7 +28,29 @@ export function history(sessions: Record<string, Session>, id: string, beforeDat
 }
 export const e1 = (w: number, r: number, rir = 0) => w * (1 + (r + rir) / 30);
 
-export function plan(ctx: Ctx, p: PlanItem, date: string): Plan {
+/**
+ * What to lift today. With `cur` (today's session) the back-off set follows the top set you just logged:
+ * if you lifted a different weight than planned, or 2+ reps more or fewer, the back-off is scaled to match.
+ */
+export function plan(ctx: Ctx, p: PlanItem, date: string, cur?: Session | null): Plan {
+  const res = planFromHistory(ctx, p, date), ex = p.ex, [lo, hi] = ex.r;
+  const t0 = cur?.sets?.[p.id]?.[0], t1 = cur?.sets?.[p.id]?.[1];
+  if (!ex.bo || p.sets < 2 || !goodSet(t0) || t1?.done || res.badge === "deload" || res.badge === "flag") return res;
+  const step = stepFor(ctx.profile, p.id), snap = (x: number) => r1(Math.round(x / step) * step);
+  const topW = +t0!.w, topR = +t0!.r, eT = e1(Math.max(topW, 1), topR);
+  let w2: number;
+  if (res.ws[0] === "" || res.ws[1] === "" || res.ws[1] == null) w2 = snap(topW * 0.9) || topW;
+  else {
+    if (topW === res.ws[0] && Math.abs(topR - (+res.reps[0] || lo)) < 2) return res; // went as planned
+    w2 = snap(+res.ws[1] * (eT / e1(Math.max(+res.ws[0], 1), +res.reps[0] || lo)));
+  }
+  w2 = Math.max(step, Math.min(w2, topW));
+  const reps2 = Math.max(lo, Math.min(hi, Math.floor((eT * 0.97 / Math.max(w2, 1) - 1) * 30)));
+  const ws = [...res.ws], reps = [...res.reps]; ws[1] = w2; reps[1] = String(reps2);
+  return { ...res, ws, reps, live: true, text: res.text + ` <b>Back-off adjusted</b> to today's top set (${topW}×${topR}): ${w2} kg × ${reps2}.` };
+}
+
+function planFromHistory(ctx: Ctx, p: PlanItem, date: string): Plan {
   const { profile } = ctx;
   const ph = phase(profile, date), ex = p.ex, [lo, hi] = ex.r, tRir = targetRir(ex, ph), tRpe = 10 - tRir, n = p.sets;
   const step = stepFor(profile, p.id);
@@ -57,9 +82,23 @@ export function plan(ctx: Ctx, p: PlanItem, date: string): Plan {
     const w = bodyw ? lw : r1(Math.max(step, lw - step)), ws = mk(w);
     return { ...withLast, ws, badge: "flag", caution: true, reps: ws.map(() => String(lo)), text: `Last time you flagged pain or pulling (${lastTxt}). One step lighter: ${w} kg${boTxt(w)}, ${lo} controlled reps. Stop the set if it comes back.` };
   }
+  // Layoff: 10+ days without training this muscle (holiday, illness). Start lighter and build back in a session or two.
+  const lastMuscle = Object.values(ctx.sessions).filter(s => s.date < date && Object.entries(s.sets || {}).some(([id, a]) => EX[id]?.m === ex.m && a.some(goodSet))).map(s => s.date).sort().pop();
+  const gap = lastMuscle ? daysBetween(lastMuscle, date) : 0;
+  if (gap >= 10 && !bodyw && !(ph.key === "build" && ph.deload)) {
+    let w = snap(lw * (gap >= 21 ? 0.9 : 0.95)); if (w >= lw) w = r1(Math.max(step, lw - step));
+    const ws = mk(w);
+    return { ...withLast, ws, reps: ws.map(x => String(estReps(+x))), badge: "ease", text: `${gap} days since you last trained ${ex.m.toLowerCase()}. Easing back in at ${w} kg${boTxt(w)}; you'll be back at ${lw} kg within a session or two. Last time ${lastTxt}.` };
+  }
   if (ph.key === "build" && ph.deload) {
     const w = bodyw ? lw : snap(lw * 0.9) || lw;
     return { ...withLast, ws: Array(n).fill(w), badge: "deload", reps: Array(n).fill(String(lo)), text: `Deload: ${w} kg, about ${lo} reps, stop 3 short of failure. Last time ${lastTxt}.` };
+  }
+  // Light exercises: one step can be a 15%+ jump. Earn it with 2 reps past the range first, so the next weight still lands in range.
+  const jump = !bodyw && lw > 0 ? step / lw : 0, past = jump > 0.1 ? 2 : 0;
+  if (past && top.r >= hi && top.r < hi + past) {
+    const ws = Array.from({ length: n }, (_, k) => last[k]?.w ?? lw), reps = ws.map((_, k) => String((last[k]?.r ?? top.r) + 1));
+    return { ...withLast, ws, reps, badge: "hold", text: `One step up is a big jump here (+${Math.round(jump * 100)}%). First build to ${hi + past} reps at ${lw} kg, then go up. Last time ${lastTxt}.` };
   }
   if (top.r >= hi) {
     let k: number;
@@ -145,3 +184,23 @@ export function e1Trend(sessions: Record<string, Session>, id: string, upToDate:
   return Object.values(sessions).filter(s => s.date <= upToDate && (s.sets?.[id] || []).some(goodSet)).sort((a, b) => (a.date < b.date ? -1 : 1))
     .slice(-n).map(s => Math.max(...s.sets[id].filter(goodSet).map(x => e1(Math.max(+x.w, 1), +x.r))));
 }
+
+/**
+ * Built-up fatigue: big lifts trained in the last 7 days whose best set dropped more than 2.5% against the session before.
+ * Three or more of those in one week is the sign to deload now instead of waiting for week 6.
+ */
+export function fatigue(ctx: Ctx, date: string): string[] {
+  const ph = phase(ctx.profile, date);
+  if (ph.key !== "build" || ph.deload) return [];
+  const from = addDays(date, -6), out: string[] = [];
+  const ids = new Set(Object.values(ctx.sessions).filter(s => s.date >= from && s.date <= date).flatMap(s => Object.keys(s.sets || {})));
+  for (const id of ids) {
+    if (!EX[id]?.c) continue;
+    const h = history(ctx.sessions, id, addDays(date, 1)).filter(s => !phase(ctx.profile, s.date).deload && !s.flags?.[id] && !s.light);
+    if (h.length < 2 || h[0].date < from) continue;
+    if (bestE1(h[0], id) < bestE1(h[1], id) * 0.975) out.push(id);
+  }
+  return out.length >= 3 ? out : [];
+}
+/** The Monday of the week to mark as an extra deload week. */
+export const deloadWeek = (date: string) => monday(date);

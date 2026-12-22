@@ -6,7 +6,7 @@ import { WD } from "../lib/dates.ts";
 import { streak } from "../lib/body.ts";
 import { blockProgress, milestones, PROTEIN_GOAL, STEP_GOAL, weekDots } from "../lib/home.ts";
 import { monthRecap } from "../lib/recap.ts";
-import { EX } from "../lib/program.ts";
+import { EX, phase } from "../lib/program.ts";
 import { Confetti } from "./common.tsx";
 import { EASE, haptic, motionOK } from "./motion.tsx";
 
@@ -132,5 +132,21 @@ export function MonthCard() {
       <span style={{ flex: "none" }}><span className="muted">{l.from} → </span><b className={l.to > l.from ? "upc" : ""}>{l.to} kg</b> <span className="xs muted">1RM</span></span></div>)}</div>}
     {r.waist != null && <p className="small muted">Waist {r.waist >= 0 ? "+" : ""}{r.waist.toFixed(1)} cm</p>}
     <button className="btn ghost sm" style={{ alignSelf: "flex-start" }} onClick={() => { haptic("tap"); setHidden(true); try { localStorage.setItem(key, "1"); } catch { /* ignore */ } }}>Got it</button>
+  </section>;
+}
+
+/** After every 2 build blocks (12 weeks), in the deload week: time to review or build a new program. */
+export function ProgramPrompt({ onOpen }: { onOpen: () => void }) {
+  const { profile, today } = useStore(), ph = phase(profile, today);
+  const key = `rebuild-newprog-${profile.program?.start ?? "base"}-${ph.block}`;
+  const [hidden, setHidden] = useState(() => { try { return localStorage.getItem(key) === "1"; } catch { return false; } });
+  const pending = !!profile.program && profile.program.start > today;
+  if (hidden || pending || ph.key !== "build" || ph.wk !== 6 || ph.block % 2 !== 0) return null;
+  const hide = () => { setHidden(true); try { localStorage.setItem(key, "1"); } catch { /* ignore */ } };
+  return <section className="card">
+    <div className="row"><h2>{ph.block * 6} weeks done</h2><span className="pill up">new program?</span></div>
+    <p className="small muted">Two blocks on the same plan. A good moment to change your split, days or focus muscles, or to keep going if it still works.</p>
+    <div className="row start"><button className="btn sm" onClick={() => { haptic("tap"); hide(); onOpen(); }}>Build my next program</button>
+      <button className="btn ghost sm" onClick={() => { haptic("tap"); hide(); }}>Keep this one</button></div>
   </section>;
 }
