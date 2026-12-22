@@ -26,6 +26,10 @@ export interface Profile {
   waistOn?: boolean;
   /** A program made with the generator. Replaces the built-in split from its start date. */
   program?: CustomProgram;
+  /** How fast to gain weight in build blocks (see PACES in body.ts). Default "fast". */
+  pace?: Pace;
+  /** Day-specific calories: more on training and Muay Thai days, less on rest days, same weekly total. */
+  kcalCycle?: boolean;
   /** Extra deload weeks you started yourself (the Monday of each week). */
   deloads?: string[];
   /** First name for the greeting on Home. */
@@ -55,6 +59,8 @@ export interface CustomProgram {
   days: Record<string, ProgramDay>;
   answers: GenAnswers;
 }
+
+export type Pace = "lean" | "steady" | "fast";
 
 export type ReminderKey = "weigh" | "streak" | "workout" | "food" | "checkin";
 export interface Reminders {
@@ -130,6 +136,9 @@ export interface WeeklyCheckin {
   proteinDays: number;
   kcalOld: number | null;
   kcalNew: number | null;
+  /** Measured maintenance and the advice text at the time of the check-in. */
+  tdee?: number | null;
+  note?: string;
   applied: boolean;
 }
 

@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { basePlan, dayKey, missedDay, nextFreeDay, phase, sessionPlan } from "../src/lib/program.ts";
 import { plan, sessionPRs } from "../src/lib/progression.ts";
-import { calorieAdvice, trendMap, verdictAt } from "../src/lib/body.ts";
+import { trendMap, verdictAt } from "../src/lib/body.ts";
+import { calorieAdvice } from "../src/lib/energy.ts";
 import { DEFAULT_PROFILE, type Ctx, type Profile, type Session } from "../src/lib/types.ts";
 import { addDays } from "../src/lib/dates.ts";
 import { reminderMessage } from "../src/lib/reminders.ts";
@@ -258,5 +259,41 @@ t("version check", () => {
   assert.deepEqual(judge("18", 3, m), { state: "needs-app", latest: "19", needsApi: 4 });
   assert.equal(judge("19", 5, m).state, "current");
   assert.match(statusText("needs-app", "19", true, 4), /needs iPhone app 4/); assert.match(statusText("ready", "19", true), /Restart/);
+});
+import { dayTargets, expenditure, kcalForDay, strengthTrend, surplusFor } from "../src/lib/energy.ts";
+import { targetRate } from "../src/lib/body.ts";
+t("calorie engine: maintenance, pace, strength-aware advice, day targets", () => {
+  const end = "2027-02-28", mkBody = (kcal: number, perDay: number, skip: (i: number) => boolean = () => false) => {
+    const b: Ctx["body"] = {}; for (let i = 41; i >= 0; i--) { const d = addDays(end, -i); b[d] = { date: d, w: 67 + (41 - i) * perDay, ...(skip(i) ? {} : { kcal }) }; } return b; };
+  // steady weight at 2600 kcal -> maintenance about 2600
+  const flat = expenditure(mkBody(2600, 0), end);
+  assert.ok(Math.abs(flat.v! - 2600) < 30 && flat.conf === "high", String(flat.v));
+  // gaining 0.1 kg a week at 2800 -> maintenance about 2800 - 0.1*7700/7 = 2690
+  const gain = expenditure(mkBody(2800, 0.1 / 7), end);
+  assert.ok(Math.abs(gain.v! - 2690) < 40, String(gain.v));
+  // a third of the days unlogged: still close; a week with almost nothing logged: paused
+  const holes = expenditure(mkBody(2600, 0, i => i % 3 === 0), end);
+  assert.ok(Math.abs(holes.v! - 2600) < 40 && !holes.paused, String(holes.v));
+  assert.equal(expenditure(mkBody(2600, 0, i => i < 6), end).paused, true);
+  // pace: share of bodyweight per month; surplus scales with it
+  assert.ok(Math.abs(targetRate({ ...profile, pace: "steady" }, end, 70) - 0.0806) < 0.002);
+  assert.ok(surplusFor(targetRate({ ...profile, pace: "lean" }, end, 70)) < surplusFor(targetRate({ ...profile, pace: "fast" }, end, 70)));
+  assert.equal(targetRate(profile, "2026-12-20", 70), 0); // before the first build block: maintenance
+  // strength: lifts up vs flat over 4 weeks
+  const wk = (d: string, w: number) => [ses(d, "pull", { latpd: [[w, 8]], mroww: [[w - 10, 8]] }), ses(addDays(d, 2), "legsA", { hack: [[w + 30, 8]] })];
+  const up = Object.fromEntries([...wk("2027-02-02", 70), ...wk("2027-02-09", 70), ...wk("2027-02-16", 72.5), ...wk("2027-02-23", 75)].map(s => [s.id, s]));
+  const same = Object.fromEntries([...wk("2027-02-02", 70), ...wk("2027-02-09", 70), ...wk("2027-02-16", 70), ...wk("2027-02-23", 70)].map(s => [s.id, s]));
+  assert.equal(strengthTrend(profile, up, end)!.state, "up"); assert.equal(strengthTrend(profile, same, end)!.state, "flat");
+  // advice: flat weight + flat lifts -> eat more; flat weight + lifts up -> no forced jump; fast gain + flat lifts -> less
+  const a1 = calorieAdvice(profile, mkBody(2600, 0), end, same), a2 = calorieAdvice(profile, mkBody(2600, 0), end, up);
+  assert.equal(a1.adj, 100); assert.match(a1.note, /both flat/); assert.equal(a2.adj, 0); assert.match(a2.note, /progressing/);
+  const a3 = calorieAdvice(profile, mkBody(3200, 0.5 / 7), end, same);
+  assert.equal(a3.adj, -100); assert.ok(a3.target! < 3200);
+  // a check-in never moves the target more than 150 kcal
+  assert.equal(calorieAdvice({ ...profile, kcalTarget: 2000 }, mkBody(2600, 0), end, same).target, 2150);
+  // day targets: same weekly total, more on training days
+  const dt = dayTargets({ ...profile, mt: true }, end, 2700), vals = Object.values(dt);
+  assert.ok(Math.abs(vals.reduce((x, y) => x + y, 0) / 7 - 2700) <= 25 && Math.max(...vals) > Math.min(...vals), JSON.stringify(dt));
+  assert.equal(kcalForDay(profile, end, 2700), 2700); assert.notEqual(kcalForDay({ ...profile, mt: true, kcalCycle: true }, "2027-02-23", 2700), 2700);
 });
 console.log(`${n} checks passed (incl. Google Health parsing)`);

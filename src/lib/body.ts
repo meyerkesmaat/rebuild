@@ -1,6 +1,6 @@
 import { addDays, daysBetween, monday } from "./dates.ts";
 import { buildStart } from "./program.ts";
-import type { BodyEntry, Profile } from "./types.ts";
+import type { BodyEntry, Pace, Profile } from "./types.ts";
 
 type Body = Record<string, BodyEntry>;
 export const TAGS: [string, string][] = [["salty", "Salty or late meal"], ["alcohol", "Alcohol"], ["sleep", "Bad sleep"], ["mt", "After Muay Thai"], ["sick", "Sick"], ["cheat", "Big cheat meal"]];
@@ -26,38 +26,25 @@ export function rateAt(body: Body, tm: Record<string, number>, end: string) {
   if (a == null || b == null || weighCount(body, end, 14) < 7) return null;
   return (b - a) / 2;
 }
-export const targetRate = (p: Profile, date: string) => (p.clearance && date >= buildStart(p) ? 0.12 : 0);
+/** How fast to gain, as a share of your bodyweight per month. "fast" is what the app used before this setting existed. */
+export const PACES: Record<Pace, { label: string; pct: number; hint: string }> = {
+  lean: { label: "Lean", pct: 0.25, hint: "Slowest, least fat. For when you're close to your old strength." },
+  steady: { label: "Steady", pct: 0.5, hint: "The usual pace for an experienced lifter." },
+  fast: { label: "Fast", pct: 0.75, hint: "For regaining muscle you had before, or early in a bulk." }
+};
+export const paceOf = (p: Profile): Pace => p.pace ?? "fast";
+/** Target gain in kg per week: zero until the first build block, then your pace times your bodyweight. */
+export const targetRate = (p: Profile, date: string, bw?: number) =>
+  p.clearance && date >= buildStart(p) ? (PACES[paceOf(p)].pct / 100) * (bw || p.holdKg || 70) / 4.345 : 0;
 
 export type VerdictKey = "ok" | "fast" | "slow";
+/** Is the trend on pace? Around a gain target: more than about double is fast, under about a third is slow. */
 export function verdictAt(p: Profile, body: Body, tm: Record<string, number>, end: string): { k: VerdictKey; r: number } | null {
   const r = rateAt(body, tm, end);
   if (r == null) return null;
-  if (targetRate(p, end) > 0) return { k: r > 0.25 ? "fast" : r < 0.04 ? "slow" : "ok", r };
+  const t = targetRate(p, end, tm[end]);
+  if (t > 0) return { k: r > 2 * t + 0.02 ? "fast" : r < t * 0.35 ? "slow" : "ok", r };
   return { k: r > 0.15 ? "fast" : r < -0.15 ? "slow" : "ok", r };
-}
-export function tdee(body: Body, tm: Record<string, number>, end: string) {
-  const start = addDays(end, -14);
-  let sum = 0, n = 0;
-  for (let i = 0; i < 14; i++) { const e = body[addDays(end, -i)]; if (e?.kcal) { sum += +e.kcal; n++; } }
-  if (n < 10 || tm[end] == null || tm[start] == null) return { n, v: null as number | null };
-  return { n, v: sum / n - ((tm[end] - tm[start]) * 7700) / 14 };
-}
-const r50 = (x: number) => Math.round(x / 50) * 50;
-
-export interface CalorieAdvice { target: number | null; src: "tdee" | "start" | "none"; tdee?: number; n: number; adj: number }
-export function calorieAdvice(p: Profile, body: Body, today: string): CalorieAdvice {
-  const tm = trendMap(body, today), build = targetRate(p, today) > 0, surplus = build ? 150 : 0;
-  const vNow = verdictAt(p, body, tm, today), vPrev = verdictAt(p, body, tm, addDays(today, -7));
-  const both = vNow && vPrev && vNow.k === vPrev.k && vNow.k !== "ok";
-  const adj = both ? (vNow!.k === "fast" ? -150 : 150) : 0, t = tdee(body, tm, today);
-  if (t.v) return { target: r50(t.v + surplus), src: "tdee", tdee: r50(t.v), n: t.n, adj: 0 };
-  const startK = p.kcalTarget ?? p.kcalStart;
-  if (startK) return { target: r50(+startK + (p.kcalTarget ? 0 : surplus) + adj), src: "start", n: t.n, adj };
-  return { target: null, src: "none", n: t.n, adj };
-}
-/** The calorie target to show: the one approved in a check-in, else the advice. */
-export function currentKcalTarget(p: Profile, body: Body, today: string) {
-  return p.kcalTarget ?? calorieAdvice(p, body, today).target;
 }
 export function streak(body: Body, today: string) {
   let d = body[today]?.w ? today : addDays(today, -1), n = 0;
@@ -72,6 +59,6 @@ export function lastWaist(body: Body, before: string) {
 export function targetBW(p: Profile, d: string) {
   if (!p.clearance || !p.holdKg) return p.holdKg || 0;
   const b = buildStart(p);
-  return d <= b ? p.holdKg : p.holdKg + (daysBetween(b, d) / 30.4) * 0.5;
+  return d <= b ? p.holdKg : p.holdKg * (1 + ((daysBetween(b, d) / 30.4) * PACES[paceOf(p)].pct) / 100);
 }
 export const weekOf = (d: string) => monday(d);

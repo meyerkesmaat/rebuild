@@ -2,7 +2,8 @@ import { isValidElement, useState, type ReactNode } from "react";
 import type { Nav } from "../App.tsx";
 import { useStore } from "../lib/store.tsx";
 import { addDays, daysBetween, fmt, wdIdx } from "../lib/dates.ts";
-import { currentKcalTarget, targetBW, trendMap, verdictAt } from "../lib/body.ts";
+import { targetBW, trendMap, verdictAt } from "../lib/body.ts";
+import { currentKcalTarget, kcalForDay } from "../lib/energy.ts";
 import { dayDef, dayKey, phase, sessionPlan, thaiDay } from "../lib/program.ts";
 import { todoItems, type Todo } from "../lib/todo.ts";
 import { checkinDue } from "../lib/checkin.ts";
@@ -26,7 +27,7 @@ export default function Home({ nav }: { nav: Nav }) {
   const tm = trendMap(body, today), trendNow = tm[today];
   const spark = Array.from({ length: 30 }, (_, i) => tm[addDays(today, i - 29)]).filter((x): x is number => x != null);
   const v = verdictAt(profile, body, tm, today);
-  const kTarget = currentKcalTarget(profile, body, today), kToday = body[today]?.kcal || 0;
+  const kTarget = kcalForDay(profile, today, currentKcalTarget(profile, body, today, sessions), gh), kToday = body[today]?.kcal || 0;
   const hour = new Date().getHours();
   const hello = (hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening") + (profile.name ? `, ${profile.name}` : "");
 

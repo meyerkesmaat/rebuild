@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { useStore } from "../lib/store.tsx";
 import { addDays, daysBetween, fmt } from "../lib/dates.ts";
 import { buildStart } from "../lib/program.ts";
-import { calorieAdvice, lastWaist, protHit, streak, targetBW, targetRate, trendMap, verdictAt, weighCount } from "../lib/body.ts";
+import { lastWaist, PACES, paceOf, protHit, streak, targetBW, targetRate, trendMap, verdictAt, weighCount } from "../lib/body.ts";
+import { calorieAdvice, dayTargets, dayType, expenditure } from "../lib/energy.ts";
+import { WD } from "../lib/dates.ts";
 import { compressImage } from "../lib/image.ts";
-import type { PhotoMeta } from "../lib/types.ts";
-import { clean, LineChart, Modal, Seg, Sparkline, Title } from "../ui/common.tsx";
+import type { Pace, PhotoMeta } from "../lib/types.ts";
+import { clean, LineChart, Modal, Seg, Sparkline, Switch, Title } from "../ui/common.tsx";
 import { NumInput } from "../ui/numpad.tsx";
 import { haptic } from "../ui/motion.tsx";
 import { useHealth } from "../lib/useHealth.ts";
@@ -18,10 +20,11 @@ const VCOPY = {
 
 export default function Body() {
   const st = useStore();
-  const { profile, body, today, checkins } = st;
+  const { profile, body, today, checkins, sessions } = st;
+  const { data: gh } = useHealth();
   const tm = trendMap(body, today), v = verdictAt(profile, body, tm, today), vp = verdictAt(profile, body, tm, addDays(today, -7));
-  const build = targetRate(profile, today) > 0, firm = v && vp && v.k === vp.k && v.k !== "ok";
-  const ca = calorieAdvice(profile, body, today);
+  const build = targetRate(profile, today, tm[today]) > 0, firm = v && vp && v.k === vp.k && v.k !== "ok";
+  const ca = calorieAdvice(profile, body, today, sessions), ex = expenditure(body, today, profile.kcalStart);
   const ds = Object.keys(body).filter(d => body[d].w).sort().slice(-120);
   const raw = ds.map(d => [d, +body[d].w!, !!body[d].tags?.length] as [string, number, boolean]);
   const trendPts = ds.length ? Object.keys(tm).filter(d => d >= ds[0]).sort().map(d => [d, tm[d]] as [string, number]) : [];
@@ -40,6 +43,7 @@ export default function Body() {
       ((dw / wks) * 4 > 1 ? "Growing fast: likely fat. Slow down." : dwt > 0.3 && dw <= 0.5 ? "Mostly lean gain." : "Steady.");
   }
   const target = profile.kcalTarget ?? ca.target;
+  const week = target ? dayTargets(profile, today, target, gh) : {}, todayK = profile.kcalCycle ? week[today] : target;
 
   return <>
     <header className="head"><Title text="Body" /></header>
@@ -64,19 +68,33 @@ export default function Body() {
       </> : <p className="muted small">Daily weigh-ins appear here with a smoothed trend line.</p>}
     </section>
 
-    <section className="card"><h2>Calories</h2>
-      {target && <div className="row start" style={{ alignItems: "baseline" }}><span className="big">{target.toLocaleString("en-GB")}</span><span className="muted">kcal a day{profile.kcalTarget ? " · from your check-in" : ""}</span></div>}
-      <p className="small muted">{ca.src === "tdee" ? <>Maintenance ≈ <b>{ca.tdee!.toLocaleString("en-GB")} kcal</b>{build ? " + 150 surplus" : ""}</>
-        : ca.src === "start" ? <>From your estimate{ca.adj ? ` ${ca.adj > 0 ? "+" : "−"}150` : ""}. Log 10 days to learn your real maintenance ({ca.n}/10).</>
-        : <>Enter your usual calories (most people your size: 2,400–2,700).</>}</p>
-            <div className="row start"><span className="small"><b>Usual calories</b></span>
+    <section className="card">
+      <div className="row"><h2>Calories</h2>{ca.src === "tdee" && <span className={"pill " + (ca.paused ? "warn" : ca.conf === "high" ? "ok" : "")}>{ca.paused ? "paused" : ca.conf === "high" ? "high confidence" : ca.conf === "medium" ? "medium confidence" : "low confidence"}</span>}</div>
+      {target && <div className="row start" style={{ alignItems: "baseline" }}><span className="big">{(todayK ?? target).toLocaleString("en-GB")}</span><span className="muted">kcal {profile.kcalCycle ? "today" : "a day"}{profile.kcalTarget ? " · from your check-in" : ""}</span></div>}
+      {profile.kcalCycle && target && <div className="kweek">{Object.entries(week).map(([d, k], i) => <div key={d} className={d === today ? "on" : ""}><span className="xs muted">{WD[i][0]}</span><b>{k}</b><span className="xs muted">{{ rest: "rest", lift: "lift", mt: "thai", both: "both" }[dayType(profile, d)]}</span></div>)}</div>}
+      {ca.src === "tdee" ? <>
+        <div className="row small" style={{ flexWrap: "nowrap" }}><span>Maintenance <b>{ca.tdee!.toLocaleString("en-GB")}</b>{build && <> + <b>{ca.surplus}</b> for {PACES[paceOf(profile)].label.toLowerCase()} pace</>}{ca.adj ? <> {ca.adj > 0 ? "+" : "−"} <b>{Math.abs(ca.adj)}</b></> : null}</span>
+          <Sparkline pts={ex.series.slice(-28).map(x => x[1])} label="Your maintenance calories over the last 4 weeks" /></div>
+        {ca.paused && <p className="small" style={{ color: "var(--warn)" }}>Fewer than 4 of the last 7 days have a food log, so maintenance is on hold until you log again.</p>}
+      </> : <p className="small muted">{ca.src === "start" ? <>From your own estimate for now. Log your food for two weeks and the app measures your real maintenance ({ca.n}/10 days).</> : <>Enter your usual calories (most people your size: 2,400–2,700).</>}</p>}
+      {ca.note && <div className="prog">{ca.note}{profile.kcalTarget && ca.target && ca.target !== profile.kcalTarget ? <> Next check-in: <b>{ca.target.toLocaleString("en-GB")} kcal</b>.</> : null}</div>}
+      {ca.src !== "tdee" && <div className="row start"><span className="small"><b>Usual calories</b></span>
         <NumInput className="num" unit="kcal" value={kIn} placeholder="kcal" title="Usual daily calories" onChange={setKIn} />
-        <button className="btn ghost sm" onClick={() => { const k = parseInt(clean(kIn), 10); if (kIn.trim() && !(k >= 1000 && k <= 6000)) { setMsg("Enter daily calories between 1000 and 6000."); return; } st.updateProfile({ kcalStart: kIn.trim() ? k : null }); setMsg("Saved."); }}>Save</button></div>
+        <button className="btn ghost sm" onClick={() => { const k = parseInt(clean(kIn), 10); if (kIn.trim() && !(k >= 1000 && k <= 6000)) { setMsg("Enter daily calories between 1000 and 6000."); return; } st.updateProfile({ kcalStart: kIn.trim() ? k : null }); setMsg("Saved."); }}>Save</button></div>}
+      {build && <>
+        <div className="toggle"><b>Pace</b>
+          <Seg<Pace> value={paceOf(profile)} onChange={v2 => st.updateProfile({ pace: v2 })} label="Pace" options={[["lean", "Lean"], ["steady", "Steady"], ["fast", "Fast"]]} /></div>
+        <p className="xs muted">About {(targetRate(profile, today, tm[today]) * 4.345).toFixed(2)} kg a month ({PACES[paceOf(profile)].pct}% of your bodyweight). {PACES[paceOf(profile)].hint}{paceOf(profile) === "fast" && daysBetween(buildStart(profile), today) >= 84 ? " You've been building for 12+ weeks: Steady adds less fat from here." : ""}</p>
+      </>}
+      <div className="toggle"><span><b>More on training days</b><br /><span className="xs muted">Higher on lifting and Muay Thai days, lower on rest days, same weekly total</span></span>
+        <Switch on={!!profile.kcalCycle} onChange={v2 => st.updateProfile({ kcalCycle: v2 })} label="Day-specific calories" /></div>
       <div className="stats">
         <div className="stat"><b>{avgK ? avgK.toLocaleString("en-GB") : "–"}</b><span>avg kcal, 7 days</span></div>
         <div className="stat"><b>{protDays}/7</b><span>protein days</span></div>
-        <div className="stat"><b>{ca.n}/14</b><span>days logged</span></div>
+        <div className="stat"><b>{ca.n}/21</b><span>days logged</span></div>
       </div>
+      <details className="small"><summary>How this number is made</summary>
+        <p className="muted">Your maintenance is worked out from what you ate and what your weight trend did over the last three weeks, updated daily and smoothed so one odd week can't swing it. It doesn't matter whether you hit your target, only what happened. Unlogged days are filled in from your other days; with more than 3 missing in a week it pauses. On top comes a small surplus for your pace. Each weekly check-in moves the target by at most 150 kcal, and also looks at whether your lifts are going up.</p></details>
     </section>
 
     {profile.waistOn && <section className="card">

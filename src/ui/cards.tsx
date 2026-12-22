@@ -110,7 +110,8 @@ export function CheckinCard() {
       <div className="stat"><b>{r.foodDays}/7</b><span>food logged</span></div>
     </div>
     <p className="small">{r.rate != null ? <><b>{r.rate >= 0 ? "+" : ""}{r.rate.toFixed(2)} kg/wk</b> · {vtxt[r.verdict!]} · </> : ""}protein {r.proteinDays}/7 days</p>
-    {r.kcalNew ? <div className="prog"><b>New target: {r.kcalNew.toLocaleString("en-GB")} kcal</b>{r.kcalOld && r.kcalOld !== r.kcalNew ? ` · was ${r.kcalOld.toLocaleString("en-GB")}` : ""}</div>
+    {r.note && <p className="small">{r.note}</p>}
+    {r.kcalNew ? <div className="prog"><b>{r.kcalOld && r.kcalOld === r.kcalNew ? "Target stays" : "New target"}: {r.kcalNew.toLocaleString("en-GB")} kcal</b>{r.kcalOld && r.kcalOld !== r.kcalNew ? ` · was ${r.kcalOld.toLocaleString("en-GB")}` : ""}{r.tdee ? ` · maintenance ${r.tdee.toLocaleString("en-GB")}` : ""}</div>
       : <p className="small muted">Add your calories in Body to get a target.</p>}
     <div className="row start">{r.kcalNew && <button className="btn sm" onClick={apply}>Apply target</button>}<button className="btn ghost sm" onClick={done}>{r.kcalNew ? "Keep current" : "Done"}</button></div>
   </section>;

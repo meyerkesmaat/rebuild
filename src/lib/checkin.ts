@@ -1,5 +1,6 @@
 import { addDays, monday } from "./dates.ts";
-import { calorieAdvice, currentKcalTarget, protHit, trendMap, verdictAt } from "./body.ts";
+import { protHit, trendMap, verdictAt } from "./body.ts";
+import { calorieAdvice, currentKcalTarget } from "./energy.ts";
 import { dayDef, dayKey } from "./program.ts";
 import type { Ctx, WeeklyCheckin } from "./types.ts";
 
@@ -20,11 +21,11 @@ export function weeklyReview(ctx: Ctx): WeeklyCheckin {
     if (e?.kcal) foodDays++;
     if (protHit(body, d)) proteinDays++;
   }
-  const tm = trendMap(body, today), v = verdictAt(profile, body, tm, end), adv = calorieAdvice(profile, body, today);
+  const tm = trendMap(body, today), v = verdictAt(profile, body, tm, end), adv = calorieAdvice(profile, body, today, sessions);
   return {
     id: m, created: Date.now(), rate: v?.r ?? null, verdict: v?.k ?? null,
     workouts, workoutsPlanned: planned, weighins, foodDays, proteinDays,
-    kcalOld: currentKcalTarget(profile, body, today), kcalNew: adv.target, applied: false
+    kcalOld: currentKcalTarget(profile, body, today, sessions), kcalNew: adv.target, tdee: adv.tdee ?? null, note: adv.note, applied: false
   };
 }
 
