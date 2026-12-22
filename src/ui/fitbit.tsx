@@ -23,7 +23,7 @@ export function FitbitCard() {
   const daysWith = data ? Object.keys(data.days).length : 0;
 
   return <section className="card">
-    <div className="row"><h2>Fitbit</h2>{status === "connected" && <span className="pill ok">Connected</span>}</div>
+    <div className="row"><h2>Fitbit</h2>{status === "connected" && <span className="pill">Connected</span>}</div>
     {status === "connected" ? <>
       <p className="small muted">{daysWith ? `${daysWith} days of data · synced ${ago === 0 ? "just now" : ago + " min ago"}` : "Connected. Waiting for the first sync."}</p>
       <div className="row start"><button className="btn ghost sm" disabled={busy} onClick={doSync}>{busy ? "Syncing…" : "Sync now"}</button>

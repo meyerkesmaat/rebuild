@@ -26,6 +26,12 @@ export interface Profile {
   waistOn?: boolean;
   /** A program made with the generator. Replaces the built-in split from its start date. */
   program?: CustomProgram;
+  /** Generated programs you trained before, each with the day it ended, so past weeks keep their own plan. */
+  pastPrograms?: (CustomProgram & { end: string })[];
+  /** Weekdays with Muay Thai, Monday = 0. Default Tuesday and Thursday. Only used when `mt` is on. */
+  mtDays?: number[];
+  /** On a day with both lifting and Muay Thai, start with the 30-minute session. On unless set to false. */
+  mtShort?: boolean;
   /** How fast to gain weight in build blocks (see PACES in body.ts). Default "fast". */
   pace?: Pace;
   /** Day-specific calories: more on training and Muay Thai days, less on rest days, same weekly total. */
@@ -98,8 +104,10 @@ export interface Session {
   skipped: Record<string, boolean>;
   checkin?: Checkin;
   light?: boolean;
-  /** "Short on time": the least important exercises are dropped to fit about 30 minutes. */
+  /** "Short on time": the least important exercises are dropped to fit about 30 minutes. Unset = the default for that day (short on a Muay Thai double day), false = you chose the full session. */
   short?: boolean;
+  /** Set when `short: false` came from logging Muay Thai as skipped (not from your own choice), so un-skipping can undo it. */
+  shortBy?: "skip";
   startedAt?: number;
   finishedAt?: number;
   updated?: number;

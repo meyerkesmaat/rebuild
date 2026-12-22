@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { useStore } from "../lib/store.tsx";
 import { addDays, fmt, monday, todayIso, WD } from "../lib/dates.ts";
-import { EX, MUSCLES, phase, type Muscle } from "../lib/program.ts";
+import { EX, MUSCLES, phase, switchProgram, thaiDays, type Muscle } from "../lib/program.ts";
 import { dayMinutes, DEFAULT_ANSWERS, generate, sequence, SPLITS, weeklySets } from "../lib/generator.ts";
 import type { GenAnswers } from "../lib/types.ts";
 import { Modal, Seg } from "./common.tsx";
@@ -30,7 +30,7 @@ export function ProgramGenerator({ onClose }: { onClose: () => void }) {
     <span className="small"><b>Experience</b></span>
     <Seg value={a.level} onChange={v => set("level", v)} label="Experience" options={[["beginner", "Under 1 year"], ["intermediate", "1–3 years"], ["advanced", "3+ years"]]} />
 
-    <span className="small"><b>Lifting days</b> <span className="muted">{n} a week{profile.mt ? " · Muay Thai is Tue and Thu evening" : ""}</span></span>
+    <span className="small"><b>Lifting days</b> <span className="muted">{n} a week{thaiDays(profile).length ? " · Muay Thai on " + thaiDays(profile).map(i => WD[i]).join(", ") : ""}</span></span>
     <div className="daypick" role="group" aria-label="Lifting days">{WD.map((w, i) => <button key={w} aria-pressed={a.days.includes(i)} onClick={() => toggleDay(i)}>{w}</button>)}</div>
     {!ok && <p className="small" style={{ color: "var(--warn)" }}>Pick 2 to 6 days.</p>}
 
@@ -60,7 +60,7 @@ export function ProgramGenerator({ onClose }: { onClose: () => void }) {
 
       <span className="small"><b>Start</b></span>
       <Seg value={when} onChange={setWhen} label="Start" options={[["next", fmt(nextMon, { weekday: "short", day: "numeric", month: "short" })], ...(afterBlock > nextMon ? [["block", `After this block · ${fmt(afterBlock, { day: "numeric", month: "short" })}`] as ["block", string]] : [])]} />
-      <button className="btn block" onClick={() => { haptic("success"); st.updateProfile({ program: prog }); onClose(); }}>Start on {fmt(start, { weekday: "long", day: "numeric", month: "long" })}</button>
+      <button className="btn block" onClick={() => { haptic("success"); st.updateProfile(switchProgram(profile, prog, today)); onClose(); }}>Start on {fmt(start, { weekday: "long", day: "numeric", month: "long" })}</button>
       <p className="xs muted">Until then you keep training your current program. You can switch back under Program any time.</p>
     </>}
   </Modal>;

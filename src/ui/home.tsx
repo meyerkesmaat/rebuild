@@ -29,41 +29,13 @@ export function BlockLine() {
   </div>;
 }
 
-function Ring({ r, p, closed, quiet }: { r: number; p: number; closed: boolean; quiet?: boolean }) {
-  return <g>
-    <circle cx="50" cy="50" r={r} fill="none" stroke="var(--line)" strokeWidth="9" />
-    <motion.circle cx="50" cy="50" r={r} fill="none" stroke={quiet ? "var(--muted)" : closed ? "var(--signal)" : "var(--ink)"} strokeOpacity={quiet ? 0.35 : 1} strokeWidth="9" strokeLinecap="round" pathLength={1}
-      strokeDasharray="1 1" initial={{ strokeDashoffset: 1 }} animate={{ strokeDashoffset: 1 - Math.max(0.001, Math.min(1, p)) }} transition={{ duration: 1, ease: EASE, delay: 0.25 }}
-      transform="rotate(-90 50 50)" />
-  </g>;
-}
-
-/** Three rings that fill during the day: sets, protein, steps (or the weigh-in without Fitbit). */
-export function RingsCard({ setsDone, setsTotal, restLabel = "Rest day" }: { setsDone: number; setsTotal: number; restLabel?: string }) {
-  const { body, today } = useStore(), { data: gh } = useHealth();
-  const e = body[today], prot = e?.pOk ? PROTEIN_GOAL : e?.p ?? 0, steps = gh?.days[today]?.steps;
-  const rings = [
-    setsTotal > 0 ? { k: "Sets", v: `${setsDone}/${setsTotal}`, p: setsDone / setsTotal } : { k: restLabel, v: restLabel === "Muay Thai" ? "on the mats" : "recover", p: 1, rest: true },
-    { k: "Protein", v: e?.pOk && !e?.p ? "hit" : `${prot}/${PROTEIN_GOAL} g`, p: prot / PROTEIN_GOAL },
-    steps != null ? { k: "Steps", v: `${steps.toLocaleString("en-GB")}`, p: steps / STEP_GOAL } : { k: "Weigh-in", v: e?.w ? `${(+e.w).toFixed(1)} kg` : "not yet", p: e?.w ? 1 : 0 }
-  ];
-  return <section className="card rings">
-    <svg viewBox="0 0 100 100" role="img" aria-label={rings.map(r => `${r.k} ${r.v}`).join(", ")}>
-      {rings.map((r, i) => <Ring key={r.k} r={44 - i * 12} p={r.p} closed={r.p >= 1 && !("rest" in r)} quiet={"rest" in r} />)}
-    </svg>
-    <div className="ringlegend">
-      {rings.map((r, i) => <div key={r.k}><span className="xs muted">{r.k}</span><b className={r.p >= 1 && !("rest" in r) ? "closed" : ""}>{r.v}</b>{i === 2 && steps != null && <span className="xs muted"> / {STEP_GOAL.toLocaleString("en-GB")}</span>}</div>)}
-    </div>
-  </section>;
-}
-
 /** Mon–Sun dots: filled when you trained, a small dot under it when you weighed in. */
 export function WeekCard({ onProgress }: { onProgress: () => void }) {
   const { ctx, body, today } = useStore(), days = weekDots(ctx), st = streak(body, today);
   const done = days.filter(d => d.did).length, planned = days.filter(d => d.planned).length;
   return <section className="card">
     <div className="row"><span className="eyebrow">This week</span>{st > 1 && <span className="pill up">{st}-day streak</span>}</div>
-    <div className="weekdots">{days.map((d, i) => <div key={d.d} className={"wd2" + (d.today ? " today" : "")}>
+    <div className="weekdots">{days.map((d, i) => <div key={d.d} className={"wd2" + (d.today ? " cur" : "")}>
       <span className="xs muted">{WD[i][0]}</span>
       <i className={d.did ? "did" : d.planned ? (d.future || d.today ? "plan" : "miss") : d.mt ? "mt" : "rest"} aria-label={`${WD[i]}: ${d.did ? "trained" : d.planned ? (d.future ? "planned" : "not trained") : d.mt ? "Muay Thai" : "rest"}`} />
       <s className={d.weighed ? "on" : ""} aria-hidden="true" />
@@ -75,7 +47,6 @@ export function WeekCard({ onProgress }: { onProgress: () => void }) {
 /** A milestone you haven't seen yet, with confetti. Existing ones are marked seen silently the first time. */
 export function MilestoneCard() {
   const st = useStore(), all = milestones(st.ctx), seen = st.profile.milestonesSeen;
-  useEffect(() => { if (st.loaded && !seen) st.updateProfile({ milestonesSeen: all.map(m => m.id) }); }, [st.loaded, seen]); // eslint-disable-line react-hooks/exhaustive-deps
   const fresh = seen ? all.filter(m => !seen.includes(m.id)) : [];
   useEffect(() => { if (fresh.length) haptic("success"); }, [fresh.length]);
   if (!fresh.length) return null;
@@ -95,15 +66,15 @@ const MOBILITY: [string, string][] = [
 ];
 
 /** Rest days: a short back- and hip-friendly mobility routine, plus steps and protein. */
-export function RestDayCard({ title, text }: { title: string; text: string }) {
+export function RestDayCard({ title, text, bare }: { title: string; text: string; bare?: boolean }) {
   const { body, today } = useStore(), { data: gh } = useHealth(), steps = gh?.days[today]?.steps;
   const key = "rebuild-mob-" + today;
   const [done, setDone] = useState<number[]>(() => { try { return JSON.parse(localStorage.getItem(key) || "[]"); } catch { return []; } });
   const toggle = (i: number) => { haptic("tick"); const n = done.includes(i) ? done.filter(x => x !== i) : [...done, i]; setDone(n); try { localStorage.setItem(key, JSON.stringify(n)); } catch { /* ignore */ } if (n.length === MOBILITY.length) haptic("success"); };
   const prot = body[today]?.p;
   return <>
-    <h2>{title}</h2>
-    <p className="small muted">{text}</p>
+    {!bare && <><h2>{title}</h2>
+    <p className="small muted">{text}</p></>}
     <div className="row small"><b>Mobility · about 8 min</b><span className="muted">{done.length}/{MOBILITY.length}</span></div>
     <ul className="mob">{MOBILITY.map(([n, d], i) => <li key={n}><button aria-pressed={done.includes(i)} onClick={() => toggle(i)}><span className="tick" aria-hidden="true">✓</span><span><b>{n}</b> <span className="muted">· {d}</span></span></button></li>)}</ul>
     <p className="xs muted">{steps != null ? `${steps.toLocaleString("en-GB")} of ${STEP_GOAL.toLocaleString("en-GB")} steps` : `Walk: aim for ${STEP_GOAL.toLocaleString("en-GB")} steps`} · protein {prot ? `${prot} of ${PROTEIN_GOAL} g` : `${PROTEIN_GOAL} g today`}</p>
@@ -121,7 +92,7 @@ export function MonthCard() {
   if (!r.workouts) return null;
   const name = new Date(y, m - 2, 15).toLocaleDateString("en-GB", { month: "long" });
   return <section className="card">
-    <div className="row"><h2>{name} in review</h2><span className="pill up">month</span></div>
+    <div className="row"><h2>{name} in review</h2><span className="pill">month</span></div>
     <div className="stats">
       <div className="stat"><b>{r.workouts}</b><span>workouts</span></div>
       <div className="stat"><b>{r.prs}</b><span>records</span></div>
@@ -144,7 +115,7 @@ export function ProgramPrompt({ onOpen }: { onOpen: () => void }) {
   if (hidden || pending || ph.key !== "build" || ph.wk !== 6 || ph.block % 2 !== 0) return null;
   const hide = () => { setHidden(true); try { localStorage.setItem(key, "1"); } catch { /* ignore */ } };
   return <section className="card">
-    <div className="row"><h2>{ph.block * 6} weeks done</h2><span className="pill up">new program?</span></div>
+    <div className="row"><h2>{ph.block * 6} weeks done</h2><span className="pill">new program?</span></div>
     <p className="small muted">Two blocks on the same plan. A good moment to change your split, days or focus muscles, or to keep going if it still works.</p>
     <div className="row start"><button className="btn sm" onClick={() => { haptic("tap"); hide(); onOpen(); }}>Build my next program</button>
       <button className="btn ghost sm" onClick={() => { haptic("tap"); hide(); }}>Keep this one</button></div>

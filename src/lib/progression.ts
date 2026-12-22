@@ -197,7 +197,7 @@ export function fatigue(ctx: Ctx, date: string): string[] {
   for (const id of ids) {
     if (!EX[id]?.c) continue;
     const h = history(ctx.sessions, id, addDays(date, 1)).filter(s => !phase(ctx.profile, s.date).deload && !s.flags?.[id] && !s.light);
-    if (h.length < 2 || h[0].date < from) continue;
+    if (h.length < 2 || h[0].date < from || daysBetween(h[1].date, h[0].date) >= 10) continue; // back from a break: planned lighter on purpose
     if (bestE1(h[0], id) < bestE1(h[1], id) * 0.975) out.push(id);
   }
   return out.length >= 3 ? out : [];

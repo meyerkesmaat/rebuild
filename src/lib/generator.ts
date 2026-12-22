@@ -1,7 +1,7 @@
 // Builds a new program from a few answers: experience, lifting days, focus muscles, split and session length.
 // Rule-based and deterministic (no AI, works offline). It only uses exercises from the library in program.ts,
 // keeps the app's low-volume style (1–2 hard sets per exercise) and skips exercises you replaced for good.
-import { EX, MUSCLES, type Muscle } from "./program.ts";
+import { EX, MUSCLES, thaiDays, type Muscle } from "./program.ts";
 import type { CustomProgram, GenAnswers, Profile, ProgramDay } from "./types.ts";
 
 type Kind = "push" | "pull" | "legs" | "upper" | "lower" | "full";
@@ -101,7 +101,7 @@ export function generate(profile: Profile, a: GenAnswers, start: string, created
     dayMap[key] = { name, focus: muscles, items: d.items.map(it => ({ m: it.m, ...(it.a ? { a: it.a } : {}), ...(it.s ? { s: it.s } : {}) })) };
     schedule[days[i]] = key;
   });
-  if (profile.mt) for (const wd of [1, 3]) if (schedule[wd] === "rest") schedule[wd] = "mt";
+  for (const wd of thaiDays(profile)) if (schedule[wd] === "rest") schedule[wd] = "mt";
   const name = `${splitName(a.split, days.length)} · ${days.length} days${focus.length ? " · " + focus.map(m => m.toLowerCase()).join(" + ") + " focus" : ""}`;
   return { name, created, start, schedule, days: dayMap, answers: { ...a, days, focus } };
 }

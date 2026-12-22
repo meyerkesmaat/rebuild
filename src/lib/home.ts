@@ -77,14 +77,6 @@ export function weekDots(ctx: Ctx) {
     const d = addDays(m, i), dk = dayKey(profile, d);
     const did = Object.values(sessions).some(s => s.date === d && trained(s));
     const plannedDay = !!dayDef(profile, dk) && !dayDef(profile, dk).optional && !!profile.clearance && d >= profile.clearance;
-    return { d, did, planned: plannedDay, mt: dk === "mt", weighed: !!body[d]?.w, future: d > today, today: d === today };
+    return { d, did, planned: plannedDay || did, mt: dk === "mt", weighed: !!body[d]?.w, future: d > today, today: d === today };
   });
-}
-
-export type HomeCard = "today" | "body" | "rings";
-/** Smart order: weigh-in first in the morning, the workout during the day, food in the evening. */
-export function homeOrder(hour: number, weighed: boolean, workoutDone: boolean): HomeCard[] {
-  if (hour < 11 && !weighed) return ["body", "today", "rings"];
-  if (hour >= 19 || workoutDone) return ["body", "rings", "today"];
-  return ["today", "rings", "body"];
 }

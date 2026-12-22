@@ -135,8 +135,9 @@ export function calorieAdvice(p: Profile, body: Body, today: string, sessions: R
   if (ex.v) {
     let t = ex.v + surplus + adj;
     if (building && v?.k === "slow" && s === "up" && cur) t = Math.min(t, cur + 50);
+    t = r50(t);
     if (cur) t = Math.max(cur - 150, Math.min(cur + 150, t)); // gradual: at most 150 kcal per check-in, no catching up
-    return { target: r50(t), src: "tdee", tdee: r50(ex.v), conf: ex.conf, paused: ex.paused, n: ex.logged, surplus, adj, note, strength: s };
+    return { target: t, src: "tdee", tdee: r50(ex.v), conf: ex.conf, paused: ex.paused, n: ex.logged, surplus, adj, note, strength: s };
   }
   const startK = cur ?? p.kcalStart;
   if (startK) {
@@ -152,8 +153,8 @@ export function currentKcalTarget(p: Profile, body: Body, today: string, session
 }
 
 export type DayType = "rest" | "lift" | "mt" | "both";
-export const dayType = (p: Profile, date: string): DayType => {
-  const lift = !!dayDef(p, dayKey(p, date)) && (!p.clearance || date >= p.clearance), mt = thaiDay(p, date);
+export const dayType = (p: Profile, date: string, body?: Body): DayType => {
+  const lift = !!dayDef(p, dayKey(p, date)) && (!p.clearance || date >= p.clearance), mt = thaiDay(p, date) && body?.[date]?.thai !== "skip";
   return lift && mt ? "both" : lift ? "lift" : mt ? "mt" : "rest";
 };
 const DEFAULT_BONUS: Record<DayType, number> = { rest: 0, lift: 100, mt: 150, both: 250 };
@@ -162,19 +163,19 @@ const DEFAULT_BONUS: Record<DayType, number> = { rest: 0, lift: 100, mt: 150, bo
  * Day-specific calories: more on training and Muay Thai days, less on rest days, the same weekly total.
  * With Fitbit data the differences follow your measured active calories per kind of day; without it, fixed steps.
  */
-export function dayTargets(p: Profile, date: string, target: number, gh?: GhData | null): Record<string, number> {
+export function dayTargets(p: Profile, date: string, target: number, gh?: GhData | null, body?: Body): Record<string, number> {
   const bonus = { ...DEFAULT_BONUS };
   if (gh) {
     const by: Record<DayType, number[]> = { rest: [], lift: [], mt: [], both: [] };
-    for (const [d, v] of Object.entries(gh.days)) if (v.kcal && d < date && d >= addDays(date, -28)) by[dayType(p, d)].push(v.kcal);
+    for (const [d, v] of Object.entries(gh.days)) if (v.kcal && d < date && d >= addDays(date, -28)) by[dayType(p, d, body)].push(v.kcal);
     if (by.rest.length >= 2) { const base = mean(by.rest); for (const k of ["lift", "mt", "both"] as DayType[]) if (by[k].length >= 2) bonus[k] = Math.max(0, Math.min(400, Math.round(mean(by[k]) - base))); }
   }
   const mon = addDays(date, -wdIdx(date)), days = Array.from({ length: 7 }, (_, i) => addDays(mon, i));
-  const avg = mean(days.map(d => bonus[dayType(p, d)]));
-  return Object.fromEntries(days.map(d => [d, r50(target + bonus[dayType(p, d)] - avg)]));
+  const avg = mean(days.map(d => bonus[dayType(p, d, body)]));
+  return Object.fromEntries(days.map(d => [d, r50(target + bonus[dayType(p, d, body)] - avg)]));
 }
 /** Today's number: the day-specific one when that setting is on, otherwise the plain target. */
-export function kcalForDay(p: Profile, date: string, target: number | null, gh?: GhData | null): number | null {
+export function kcalForDay(p: Profile, date: string, target: number | null, gh?: GhData | null, body?: Body): number | null {
   if (!target || !p.kcalCycle) return target;
-  return dayTargets(p, date, target, gh)[date] ?? target;
+  return dayTargets(p, date, target, gh, body)[date] ?? target;
 }

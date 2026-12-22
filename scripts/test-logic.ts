@@ -150,8 +150,8 @@ t("muay thai days and weekly recap", () => {
   assert.equal(r.prs[0].id, "latpd"); assert.equal(r.sleepMin, 450); assert.equal(r.steps, 10000);
 });
 t("every exercise has form cues", () => { for (const id of Object.keys(EX)) assert.ok(CUES[id]?.length >= 2, id); });
-import { blockProgress, coachLine, homeOrder, milestones, weekDots } from "../src/lib/home.ts";
-t("home: coach line, milestones, block progress, order", () => {
+import { blockProgress, coachLine, milestones, weekDots } from "../src/lib/home.ts";
+t("home: coach line, milestones, block progress", () => {
   const date = "2027-01-11"; // Monday, Build 1 week 2, Pull
   const c0 = ctx({ today: date, sessions: { a: ses("2027-01-04", "pull", { latpd: [[70, 10, 10], [62.5, 9, 10]] }) } });
   assert.match(coachLine(c0), /Lat pulldown, neutral grip is ready to go up/);
@@ -163,7 +163,6 @@ t("home: coach line, milestones, block progress, order", () => {
   assert.ok(ids.includes("w1") && ids.includes("w10") && ids.includes("r-hack-80") && !ids.includes("w25"), ids.join());
   assert.deepEqual(blockProgress(ctx({ today: date })), { label: "Build 1 · week 2 of 6", detail: "Deload in 4 weeks", total: 6, done: 2 });
   assert.equal(weekDots(ctx({ today: date })).filter(d => d.planned).length, 5);
-  assert.deepEqual(homeOrder(8, false, false)[0], "body"); assert.deepEqual(homeOrder(14, true, false)[0], "today");
 });
 import { sumNutrition } from "../src/lib/ghParse.ts";
 t("fitbit food log adds up per day", () => {
@@ -295,5 +294,92 @@ t("calorie engine: maintenance, pace, strength-aware advice, day targets", () =>
   const dt = dayTargets({ ...profile, mt: true }, end, 2700), vals = Object.values(dt);
   assert.ok(Math.abs(vals.reduce((x, y) => x + y, 0) / 7 - 2700) <= 25 && Math.max(...vals) > Math.min(...vals), JSON.stringify(dt));
   assert.equal(kcalForDay(profile, end, 2700), 2700); assert.notEqual(kcalForDay({ ...profile, mt: true, kcalCycle: true }, "2027-02-23", 2700), 2700);
+});
+import { doubleDay, isShort, thaiDays } from "../src/lib/program.ts";
+t("muay thai: your own days, skipped day gives Arms back, short session on double days", () => {
+  const mt = { ...profile, mt: true };
+  // default Tuesday + Thursday: Tuesday keeps Push (double day), Thursday's optional Arms becomes Muay Thai
+  assert.deepEqual(thaiDays(mt), [1, 3]); assert.deepEqual(thaiDays(profile), []);
+  assert.equal(dayKey(mt, "2027-01-12"), "push"); assert.equal(dayKey(mt, "2027-01-14"), "mt"); assert.equal(dayKey(profile, "2027-01-14"), "arms");
+  // other days: Monday + Wednesday -> both double days, Thursday is Arms again
+  const mw = { ...mt, mtDays: [0, 2] };
+  assert.equal(dayKey(mw, "2027-01-11"), "pull"); assert.equal(dayKey(mw, "2027-01-14"), "arms"); assert.ok(thaiDay(mw, "2027-01-13") && !thaiDay(mw, "2027-01-14"));
+  assert.equal(dayKey({ ...mt, mtDays: [6] }, "2027-01-17"), "mt"); // a free Sunday becomes a Muay Thai day
+  // skipped Thursday: one override gives the Arms session back
+  const back = { ...mt, overrides: { "2027-01-14": "arms" } };
+  assert.equal(dayKey(back, "2027-01-14"), "arms"); assert.ok(basePlan(back, "2027-01-14", "arms").length >= 3);
+  assert.ok(!doubleDay(back, "2027-01-14", "arms") && !isShort(back, "2027-01-14", "arms")); // lifting instead of Muay Thai is a normal, full session
+  // double day: short by default, the full session when you choose it or turn the setting off
+  assert.ok(doubleDay(mt, "2027-01-12", "push") && !doubleDay(mt, "2027-01-11", "pull"));
+  assert.equal(isShort(mt, "2027-01-12", "push"), true); assert.equal(isShort({ ...mt, mtShort: false }, "2027-01-12", "push"), false);
+  assert.equal(isShort(mt, "2027-01-12", "push", ses("2027-01-12", "push", {}, { short: false })), false);
+  const shortPl = sessionPlan(mt, "2027-01-12", "push"), fullPl = sessionPlan(mt, "2027-01-12", "push", ses("2027-01-12", "push", {}, { short: false }));
+  assert.ok(shortPl.some(x => x.dropped) && !fullPl.some(x => x.dropped) && estMinutes(shortPl.filter(x => !x.skipped)) <= SHORT_MIN);
+  assert.ok(!sessionPlan(mt, "2027-01-11", "pull").some(x => x.dropped)); // a normal day is never shortened by itself
+  // a generated program follows the chosen days too
+  const g = generate(mw, { ...DEFAULT_ANSWERS, days: [1, 3, 4] }, "2027-03-01", "2027-02-20"), p2 = { ...mw, program: g };
+  assert.equal(dayKey(p2, "2027-03-01"), "mt"); assert.equal(dayKey({ ...p2, mtDays: [5] }, "2027-03-01"), "rest"); assert.equal(dayKey({ ...p2, mtDays: [5] }, "2027-03-06"), "mt");
+});
+import { DAYS, ssOf } from "../src/lib/program.ts";
+t("short session: every muscle keeps a set, sets go before exercises, priority muscles last", () => {
+  const dates: Record<string, string> = { pull: "2027-01-11", push: "2027-01-12", legsB: "2027-01-13", arms: "2027-01-14", upper: "2027-01-15", legsA: "2027-01-16" };
+  const per = (pl: ReturnType<typeof sessionPlan>) => { const o: Record<string, number> = {}; for (const x of pl.filter(y => !y.skipped)) o[x.ex.m] = (o[x.ex.m] ?? 0) + x.sets; return o; };
+  for (const dk of Object.keys(DAYS)) {
+    const d = dates[dk], full = sessionPlan(profile, d, dk, ses(d, dk, {}, { short: false })), sh = sessionPlan(profile, d, dk, ses(d, dk, {}, { short: true }));
+    const f = per(full), s2 = per(sh);
+    assert.ok(estMinutes(sh.filter(x => !x.skipped)) <= SHORT_MIN, `${dk} ${estMinutes(sh.filter(x => !x.skipped))} min`);
+    for (const m of Object.keys(f)) assert.ok(s2[m] >= 1, `${dk}: ${m} has no work left`);        // no muscle is zeroed out
+    for (const m of Object.keys(f)) assert.ok(s2[m] <= f[m]);
+    for (const x of sh.filter(y => y.dropped)) assert.ok(full.filter(y => y.ex.m === x.ex.m).length > 1, `${dk}: dropped the only ${x.ex.m} exercise`); // only duplicates are dropped
+    for (const x of sh.filter(y => ssOf(y) && !y.skipped)) assert.ok(sh.some(y => y.id === ssOf(x) && !y.skipped) || x.ex.ss, "superset partner present");
+  }
+  // Tuesday Push: triceps and side delts stay trained, chest gives up its extra sets
+  const push = per(sessionPlan(profile, "2027-01-12", "push", ses("2027-01-12", "push", {}, { short: true })));
+  assert.ok(push.Triceps >= 2 && push.Shoulders >= 2 && push.Chest === 2, JSON.stringify(push));
+  // Upper: back, the top priority, keeps two sets
+  assert.equal(per(sessionPlan(profile, "2027-01-15", "upper", ses("2027-01-15", "upper", {}, { short: true }))).Back, 2);
+  // an exercise you already did is never cut below what you logged
+  const started = sessionPlan(profile, "2027-01-12", "push", ses("2027-01-12", "push", { incdb: [[22, 9], [20, 9]], fly: [[12, 12]] }, { short: true }));
+  assert.equal(started.find(x => x.id === "incdb")!.sets, 2); assert.ok(!started.find(x => x.id === "fly")!.skipped);
+});
+import { switchProgram, programFor, thaiSwap } from "../src/lib/program.ts";
+import { todayState } from "../src/lib/todo.ts";
+t("audit fixes: stable short session, program history, one to-do count, weekly counts", () => {
+  // the short plan must not reshuffle when you log a set (Legs B and Upper contain a superset)
+  for (const [dk, d] of [["legsB", "2027-01-13"], ["upper", "2027-01-15"], ["pull", "2027-01-11"]] as const) {
+    const before = sessionPlan(profile, d, dk, ses(d, dk, {}, { short: true }));
+    const first = before.find(x => !x.skipped)!;
+    const after = sessionPlan(profile, d, dk, ses(d, dk, { [first.id]: [[50, 8]] }, { short: true }));
+    const shape = (pl: typeof before) => pl.map(x => `${x.id}:${x.skipped ? "x" : x.sets}:${ssOf(x) ?? ""}`).join("|");
+    assert.equal(shape(after), shape(before), dk);
+  }
+  // changing or removing a generated program keeps the weeks you already trained on it
+  const g1 = generate(profile, DEFAULT_ANSWERS, "2027-03-01", "2027-02-20"), on = { ...profile, program: g1 }, trained = "2027-03-08";
+  const k1 = dayKey(on, trained);
+  const g2 = generate(profile, { ...DEFAULT_ANSWERS, split: "full", days: [0, 2, 4] }, "2027-03-22", "2027-03-17");
+  const changed = { ...on, ...switchProgram(on, g2, "2027-03-17") };
+  assert.equal(dayKey(changed, trained), k1); assert.equal(dayKey(changed, "2027-03-17"), dayKey(on, "2027-03-17"));
+  assert.equal(phase(changed, "2027-03-17").name, phase(on, "2027-03-17").name); assert.equal(dayDef(changed, k1).name, dayDef(on, k1).name);
+  assert.equal(programFor(changed, "2027-03-22"), g2); assert.equal(phase(changed, "2027-03-22").wk, 1);
+  const back = { ...on, ...switchProgram(on, null, "2027-03-17") };
+  assert.equal(dayKey(back, trained), k1); assert.equal(dayKey(back, "2027-03-17"), dayKey(on, "2027-03-17")); // this week stays
+  assert.equal(dayKey(back, "2027-03-22"), "pull");                                                              // built-in from next Monday
+  assert.equal(switchProgram(profile, g1, "2027-02-20").pastPrograms, undefined);                                 // nothing to keep when none was active
+  // one count for the Today list and the tab badge
+  const mt = { ...profile, mt: true }, tue = "2027-01-12";
+  const s0 = todayState(ctx({ profile: mt, today: tue }), tue, true);
+  assert.deepEqual(s0.rows.map(r => r.key), ["w", "ex", "thai", "food", "checkin"]); assert.equal(s0.open, 5);
+  const s1 = todayState(ctx({ profile: mt, today: tue, body: { [tue]: { date: tue, w: 67, kcal: 2600, pOk: true, thai: "hard" } } }), tue);
+  assert.equal(s1.open, 1); // only the workout is left
+  const thu = "2027-01-14", skip = ctx({ profile: mt, today: thu, body: { [thu]: { date: thu, w: 67, kcal: 2600, p: 130, thai: "skip" } } });
+  assert.deepEqual(todayState(skip, thu).rows.map(r => r.key), ["w", "thai", "arms", "food"]); assert.equal(todayState(skip, thu).open, 0);
+  // a missed workout moved onto a Muay Thai day is a double day; the Arms swap is not
+  const moved = { ...mt, overrides: { [thu]: "pull" } }, swap = { ...mt, overrides: { [thu]: "arms" } };
+  assert.ok(doubleDay(moved, thu, "pull") && isShort(moved, thu, "pull")); assert.ok(thaiSwap(swap, thu, "arms") && !doubleDay(swap, thu, "arms"));
+  // weekly counts: the optional Arms day counts as planned once you train it, so done never exceeds planned
+  const wk = ["2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-15", "2027-01-16"].map(d => ses(d, dayKey(profile, d), { [basePlan(profile, d, dayKey(profile, d))[0].id]: [[40, 8]] }));
+  const all = Object.fromEntries(wk.map(s => [s.id, s])), dots = weekDots(ctx({ sessions: all, today: "2027-01-17" }));
+  assert.equal(dots.filter(d => d.did).length, 6); assert.equal(dots.filter(d => d.planned).length, 6);
+  const rc = weekRecap(ctx({ sessions: all }), "2027-01-17"); assert.equal(rc.workouts, 6); assert.equal(rc.planned, 6);
 });
 console.log(`${n} checks passed (incl. Google Health parsing)`);

@@ -37,6 +37,7 @@ export function TimerProvider({ children }: { children: ReactNode }) {
     showLiveRest(t0, t0 + sec * 1000, l, next);
   }, [keepAwake]);
 
+  useEffect(() => { if (!shown) { wantWake.current = false; wake.current?.release().catch(() => {}); wake.current = null; } }, [shown]);
   useEffect(() => { if (!shown) return; const t = setInterval(() => setNow(Date.now()), 250); return () => clearInterval(t); }, [shown]);
 
   const left = Math.max(0, Math.round((end - now) / 1000));

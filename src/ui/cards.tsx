@@ -1,54 +1,27 @@
 import { useEffect, useState } from "react";
-import { useStore } from "../lib/store.tsx";
+import { emptySession, sid, useStore } from "../lib/store.tsx";
 import { addDays, daysBetween, fmt, monday } from "../lib/dates.ts";
 import { fatigue } from "../lib/progression.ts";
 import { lastWaist, streak, TAGS, trendMap } from "../lib/body.ts";
-import { dayDef, dayKey, EX, missedDay, nextFreeDay } from "../lib/program.ts";
+import { dayDef, dayKey, EX, missedDay, nextFreeDay, scheduledDay } from "../lib/program.ts";
 import { weekRecap } from "../lib/recap.ts";
 import { useHealth } from "../lib/useHealth.ts";
 import { fmtSleep } from "../lib/ghParse.ts";
 import type { BodyEntry } from "../lib/types.ts";
 import { weeklyReview } from "../lib/checkin.ts";
-import type { Todo } from "../lib/todo.ts";
-import { clean, Switch } from "./common.tsx";
+import { clean, Switch, useHint } from "./common.tsx";
 import { NumInput } from "./numpad.tsx";
 import { Bump, Collapse, EASE, haptic } from "./motion.tsx";
 import { AnimatePresence, motion } from "framer-motion";
 
-export function TodoBanner({ items, onGo }: { items: Todo[]; onGo: (t: Todo) => void }) {
-  const [all, setAll] = useState(false);
-  if (!items.length) return <motion.div className="card" style={{ flexDirection: "row", alignItems: "center" }} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, ease: EASE }}>
-    <motion.span className="pill ok" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 500, damping: 18, delay: 0.1 }}>✓</motion.span><b>All done for today.</b></motion.div>;
-  const shown = all ? items : items.slice(0, 3);
-  const keyOf = (t: Todo) => (t.kind === "food" ? t.title : t.kind);
-  return <motion.section layout className="card todo" aria-label="To do today" transition={{ duration: 0.25, ease: EASE }}>
-    <div className="row"><h2>To do today</h2><Bump trigger={items.length}><span className="pill bad">{items.length} open</span></Bump></div>
-    <AnimatePresence initial={false}>
-      {shown.map(t => <motion.button layout key={keyOf(t)} className="todoi" onClick={() => onGo(t)}
-        initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, x: 60, height: 0, paddingTop: 0, paddingBottom: 0, marginTop: -6, backgroundColor: "var(--soft)" }}
-        transition={{ duration: 0.28, ease: EASE }}>
-        <b>{t.title}</b><span aria-hidden="true">›</span>
-      </motion.button>)}
-    </AnimatePresence>
-    {items.length > 3 && <button className="link" style={{ alignSelf: "flex-start" }} onClick={() => setAll(!all)}>{all ? "Show less" : `+${items.length - 3} more`}</button>}
-  </motion.section>;
-}
-
-export function BodyCard({ date, foodOpen, setFoodOpen }: { date: string; foodOpen: boolean; setFoodOpen: (v: boolean) => void }) {
-  const { body, updateBody, today, profile } = useStore();
+/** Calories, protein, the weekly waist (when that's on) and tags for a day. Opens inside Home's Today list. */
+export function FoodForm({ date }: { date: string }) {
+  const { body, updateBody, profile } = useStore();
   const e = body[date] || { date }, tags = e.tags || [];
-  const [w, setW] = useState(""), [kcal, setKcal] = useState(""), [prot, setProt] = useState(""), [waist, setWaist] = useState(""), [msg, setMsg] = useState(""), [edit, setEdit] = useState(false);
+  const [kcal, setKcal] = useState(""), [prot, setProt] = useState(""), [waist, setWaist] = useState(""), [msg, setMsg] = useState("");
   useEffect(() => { setKcal(e.kcal?.toString() ?? ""); setProt(e.p?.toString() ?? ""); setWaist(e.waist?.toString() ?? ""); }, [date, e.kcal, e.p, e.waist]);
-  const tm = trendMap(body, today), st = streak(body, today), lw = lastWaist(body, date);
-  const waistDue = !!profile.waistOn && (!lw || daysBetween(lw, date) >= 7 || !!e.waist);
-
-  function saveW(raw = w) {
-    const v = parseFloat(clean(raw));
-    if (!(v > 30 && v < 250)) { setMsg("Enter your weight in kg, for example 67.2."); return; }
-    haptic("success"); updateBody(date, x => ({ ...x, w: Math.round(v * 10) / 10 }), 100); setW(""); setEdit(false); setMsg("");
-  }
-  function saveFood() {
+  const lw = lastWaist(body, date), waistDue = !!profile.waistOn && (!lw || daysBetween(lw, date) >= 7 || !!e.waist);
+  function save() {
     const k = kcal.trim() ? parseInt(clean(kcal), 10) : null, p = prot.trim() ? parseInt(clean(prot), 10) : null, wa = waist.trim() ? parseFloat(clean(waist)) : null;
     if ((k != null && !(k >= 300 && k <= 9000)) || (p != null && !(p >= 0 && p <= 500)) || (wa != null && !(wa >= 40 && wa <= 200))) { setMsg("Check the numbers: calories 300–9000, protein in grams, waist in cm."); return; }
     updateBody(date, x => {
@@ -57,53 +30,30 @@ export function BodyCard({ date, foodOpen, setFoodOpen }: { date: string; foodOp
     haptic("tap"); setMsg("Saved");
   }
   const toggleTag = (t: string) => { haptic("tick"); updateBody(date, x => { const a = [...(x.tags || [])]; const i = a.indexOf(t); if (i < 0) a.push(t); else a.splice(i, 1); return { ...x, tags: a }; }); };
-
-  return <section className="card" id="bodycard">
-    {!e.w || edit ? <>
-      <div className="row"><h2>{date === today ? "Morning weigh-in" : "Weigh-in for " + fmt(date)}</h2>{st > 0 && <Bump trigger={st}><span className="pill up">{st}-day streak</span></Bump>}</div>
-            <div className="row start">
-        <NumInput id="bw-input" className="num" decimal unit="kg" placeholder="kg" title="Bodyweight" label="Bodyweight in kg" value={w} onChange={v => { setW(v); if (v) saveW(v); }} />
-        <button className="btn sm" onClick={() => { saveW(); }}>Save</button>
-        {edit && <button className="link mut" onClick={() => setEdit(false)}>Cancel</button>}
-      </div>
-    </> : <>
-      <div className="row">
-        <span><motion.b key={e.w} style={{ fontSize: "1.25rem", display: "inline-block" }} initial={{ opacity: 0, y: -10, scale: 0.9 }} animate={{ opacity: 1, y: 0, scale: 1 }} transition={{ type: "spring", stiffness: 420, damping: 22 }}>{(+e.w).toFixed(1)} kg</motion.b>{" "}
-          <motion.span className="muted small" key={"t" + e.w} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.25 }}>{tm[date] != null ? "· trend " + tm[date].toFixed(1) + " kg" : ""}{tags.length ? " · tagged" : ""}</motion.span></span>
-        {st > 0 && <Bump trigger={st}><span className="pill up">{st}-day streak</span></Bump>}
-      </div>
-      <button className="link mut" style={{ alignSelf: "flex-start" }} onClick={() => { setEdit(true); setW(String(e.w)); }}>Change weight</button>
-    </>}
-    <div id="food">
-      <button className="link disclose" aria-expanded={foodOpen} onClick={() => setFoodOpen(!foodOpen)}>
-        {e.kcal || e.p || e.pOk || tags.length ? "Food ✓" : "Food and notes"}<span aria-hidden="true">›</span></button>
-      <Collapse open={foodOpen}><div className="stack" style={{ paddingTop: 8 }}>
-        <div className="grid2">
-          <label className="field">Calories<NumInput className="num" unit="kcal" placeholder="kcal" title="Calories today" value={kcal} onChange={setKcal} /></label>
-          <label className="field">Protein, g<NumInput className="num" unit="g" placeholder="g" title="Protein today" value={prot} onChange={setProt} /></label>
-        </div>
-        {e.foodSrc === "fitbit" && <p className="xs muted">From your Fitbit food log, kept up to date. Type your own numbers to override.</p>}
-        {!e.p && <div className="toggle"><span className="small"><b>Hit 120 g protein</b></span>
-          <Switch on={!!e.pOk} onChange={v => updateBody(date, x => ({ ...x, pOk: v }))} label="Hit 120 grams of protein" /></div>}
-        {waistDue && <div className="row start"><span className="small"><b>Waist</b> <span className="muted">weekly</span></span>
-          <NumInput className="num" decimal unit="cm" placeholder="cm" title="Waist" label="Waist in cm" value={waist} onChange={setWaist} /></div>}
-        <button className="btn sm" style={{ alignSelf: "flex-start" }} onClick={saveFood}>Save</button>
-        <p className="xs muted">Explains a jump? Tagged days skip the trend.</p>
-        <div className="tags">{TAGS.map(([k, l]) => <button key={k} className="tag" aria-pressed={tags.includes(k)} onClick={() => toggleTag(k)}>{l}</button>)}</div>
-      </div></Collapse>
+  return <div className="stack">
+    <div className="grid2">
+      <label className="field">Calories<NumInput className="num" unit="kcal" placeholder="kcal" title="Calories today" value={kcal} onChange={setKcal} /></label>
+      <label className="field">Protein, g<NumInput className="num" unit="g" placeholder="g" title="Protein today" value={prot} onChange={setProt} /></label>
     </div>
-    {msg && <p className="small" role="status">{msg}</p>}
-  </section>;
+    {e.foodSrc === "fitbit" && <p className="xs muted">From your Fitbit food log. Type your own numbers to override.</p>}
+    {!e.p && <div className="toggle"><span className="small"><b>Hit 120 g protein</b></span>
+      <Switch on={!!e.pOk} onChange={v => updateBody(date, x => ({ ...x, pOk: v }))} label="Hit 120 grams of protein" /></div>}
+    {waistDue && <div className="row start"><span className="small"><b>Waist</b> <span className="muted">weekly</span></span>
+      <NumInput className="num" decimal unit="cm" placeholder="cm" title="Waist" label="Waist in cm" value={waist} onChange={setWaist} /></div>}
+    <div className="row start"><button className="btn sm" onClick={save}>Save</button>{msg && <span className="small" role="status">{msg}</span>}</div>
+    <details className="small"><summary>Tag today's weigh-in{tags.length ? ` · ${tags.length}` : ""}</summary>
+      <div className="tags" style={{ marginTop: 8 }}>{TAGS.map(([k, l]) => <button key={k} className="tag" aria-pressed={tags.includes(k)} onClick={() => toggleTag(k)}>{l}</button>)}</div></details>
+  </div>;
 }
 
-export function CheckinCard() {
+export function CheckinCard({ bare }: { bare?: boolean } = {}) {
   const st = useStore();
   const r = weeklyReview(st.ctx);
   const vtxt: Record<string, string> = { ok: "on track", fast: "too fast", slow: "too slow" };
   const done = () => { haptic("tap"); st.saveCheckin(r); };
   const apply = () => { haptic("success"); if (r.kcalNew) st.updateProfile({ kcalTarget: r.kcalNew }); st.saveCheckin({ ...r, applied: true }); };
-  return <section className="card" id="checkin" style={{ border: "2px solid var(--soft)" }}>
-    <div className="row"><h2>Weekly check-in</h2><span className="pill up">last week</span></div>
+  return <section className={bare ? "stack" : "card"} id="checkin" style={bare ? undefined : { border: "2px solid var(--soft)" }}>
+    {!bare && <div className="row"><h2>Weekly check-in</h2><span className="pill">last week</span></div>}
     <div className="stats">
       <div className="stat"><b>{r.workouts}/{r.workoutsPlanned || "–"}</b><span>workouts</span></div>
       <div className="stat"><b>{r.weighins}/7</b><span>weigh-ins</span></div>
@@ -138,16 +88,29 @@ export function RescheduleCard() {
 }
 
 /** Muay Thai: how hard was it? A hard session lowers readiness for the next day's lifting. */
-export function ThaiLog({ date }: { date: string }) {
-  const { body, updateBody, today } = useStore();
-  const v = body[date]?.thai;
+export function ThaiLog({ date, bare }: { date: string; bare?: boolean }) {
+  const st = useStore(), { body, updateBody, today, profile } = st;
+  const v = body[date]?.thai, hint = useHint(Object.values(body).some(e => e.thai));
+  const dk = dayKey(profile, date), lifting = !!dayDef(profile, dk), sched = scheduledDay(profile, date);
+  const pick = (k: NonNullable<BodyEntry["thai"]>) => {
+    haptic("tick");
+    const next = v === k ? undefined : k;
+    updateBody(date, x => { const n = { ...x }; if (next) n.thai = next; else delete n.thai; return n; }, 100);
+    // On a double day, skipping Muay Thai means there's room for the full lifting session again.
+    if (lifting && date === today) { const id = sid(date, dk), has = st.sessions[id];
+      if (next === "skip" && has?.short === undefined && !has?.finishedAt) st.updateSession(id, cur => ({ ...(cur ?? emptySession(date, dk)), short: false, shortBy: "skip" }), 100);
+      else if (next !== "skip" && has?.shortBy === "skip") st.updateSession(id, cur => { const n = { ...(cur ?? emptySession(date, dk)) }; delete n.short; delete n.shortBy; return n; }, 100); }
+  };
+  const setDay = (to?: string) => { haptic("tap"); const o = { ...profile.overrides }; if (to) o[date] = to; else delete o[date]; st.updateProfile({ overrides: o }); };
   const opts: [NonNullable<BodyEntry["thai"]>, string][] = [["skip", "Skipped"], ["light", "Light"], ["hard", "Hard"]];
-  return <section className="card">
-    <div className="row"><h2>{date === today ? "Muay Thai today" : `Muay Thai ${date === addDays(today, -1) ? "last night" : fmt(date)}`}</h2>{v && <span className="pill ok">logged</span>}</div>
-    <p className="small muted">How hard was it? A hard session counts toward a lighter lifting day after.</p>
+  return <section className={bare ? "stack" : "card"}>
+    {!bare && <div className="row"><h2>{date === today ? "Muay Thai today" : `Muay Thai ${date === addDays(today, -1) ? "last night" : fmt(date)}`} {hint.button}</h2>{v && <span className="pill ok">logged</span>}</div>}
+    {hint.show && <p className="small muted">How hard was it? A hard one counts toward a lighter lifting day after.</p>}
     <div className="seg" role="group" aria-label="Muay Thai intensity">
-      {opts.map(([k, l]) => <button key={k} aria-pressed={v === k} onClick={() => { haptic("tick"); updateBody(date, x => { const n = { ...x }; if (n.thai === k) delete n.thai; else n.thai = k; return n; }, 100); }}>{l}</button>)}
+      {opts.map(([k, l]) => <button key={k} aria-pressed={v === k} onClick={() => pick(k)}>{l}</button>)}
     </div>
+    {v === "skip" && dk === "mt" && date >= today && <div className="row start"><span className="small">No Muay Thai, so the day is free.</span><button className="btn sm" onClick={() => setDay("arms")}>Do Arms instead</button></div>}
+    {sched === "mt" && profile.overrides?.[date] === "arms" && !Object.values(st.sessions[sid(date, "arms")]?.sets || {}).some(a => a.some(x => x.done)) && <button className="link mut" style={{ alignSelf: "flex-start" }} onClick={() => setDay()}>Undo: no lifting this day</button>}
   </section>;
 }
 
@@ -157,7 +120,7 @@ export function RecapCard() {
   const r = weekRecap(st.ctx, st.today, gh);
   const names = [...new Set(r.prs.map(p => p.id))].map(id => EX[id]?.n).filter(Boolean);
   return <section className="card">
-    <div className="row"><h2>Your week</h2><span className="pill up">recap</span></div>
+    <div className="row"><h2>Your week</h2><span className="pill">recap</span></div>
     <div className="stats">
       <div className="stat"><b>{r.workouts}/{r.planned || "–"}</b><span>workouts</span></div>
       <div className="stat"><b>{r.sets}</b><span>hard sets</span></div>

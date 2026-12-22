@@ -25,14 +25,16 @@ export function weekRecap(ctx: Ctx, date: string, gh?: GhData | null): Recap {
   const prs: Recap["prs"] = [], sleep: number[] = [], steps: number[] = [];
   for (let d = from; d <= date; d = addDays(d, 1)) {
     const dk = dayKey(profile, d);
-    if (profile.clearance && d >= profile.clearance && dayDef(profile, dk) && !dayDef(profile, dk).optional) planned++;
+    const must = !!profile.clearance && d >= profile.clearance && !!dayDef(profile, dk) && !dayDef(profile, dk).optional;
+    let trained = false;
     for (const s of Object.values(sessions)) {
       if (s.date !== d) continue;
       const n = Object.values(s.sets || {}).flat().filter(goodSet).length;
       if (!n) continue;
-      workouts++; sets += n;
+      trained = true; workouts++; sets += n;
       for (const r of sessionPRs(sessions, s)) prs.push({ id: r.id, set: r.set });
     }
+    if (must || trained) planned++; // an optional day you trained counts as planned too
     const t = body[d]?.thai;
     if (t === "light" || t === "hard") thai++;
     const g = gh?.days[d];

@@ -45,7 +45,7 @@ export function RemindersCard() {
   if (!state) return null;
   const on = state === "on" && r.enabled;
   return <section className="card">
-    <div className="row"><h2>Reminders</h2>{on && <span className="pill ok">On</span>}</div>
+    <div className="row"><h2>Reminders</h2>{on && <span className="pill">On</span>}</div>
     {STATE_TEXT[on ? "on" : state === "on" ? "off" : state] && <p className="small muted">{STATE_TEXT[on ? "on" : state === "on" ? "off" : state]}</p>}
     {(state === "off" || (state === "on" && !r.enabled)) && <button className="btn sm" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={turnOn}>{busy ? "Turning on…" : "Turn on reminders"}</button>}
     {on && <>

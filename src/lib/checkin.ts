@@ -11,11 +11,10 @@ export function weeklyReview(ctx: Ctx): WeeklyCheckin {
   let workouts = 0, planned = 0, weighins = 0, foodDays = 0, proteinDays = 0;
   for (let d = start; d <= end; d = addDays(d, 1)) {
     const dk = dayKey(profile, d);
-    if (profile.clearance && d >= profile.clearance && dayDef(profile, dk) && !dayDef(profile, dk).optional) {
-      planned++;
-      const s = sessions[`s-${d}-${dk}`];
-      if (s && Object.values(s.sets || {}).some(a => a.some(x => x.done))) workouts++;
-    }
+    const must = !!profile.clearance && d >= profile.clearance && !!dayDef(profile, dk) && !dayDef(profile, dk).optional;
+    const trained = Object.values(sessions).some(s => s.date === d && Object.values(s.sets || {}).some(a => a.some(x => x.done)));
+    if (must || trained) planned++; // same counting as the week card and the Sunday recap
+    if (trained) workouts++;
     const e = body[d];
     if (e?.w) weighins++;
     if (e?.kcal) foodDays++;

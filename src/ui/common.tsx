@@ -47,8 +47,8 @@ export function Modal({ children, onClose, label }: { children: ReactNode; onClo
 export function Skeleton() {
   return <main className="app" aria-busy="true" aria-label="Loading your training">
     <div className="sk" style={{ width: "40%", height: 14 }} /><div className="sk" style={{ width: "65%", height: 30 }} />
-    <div className="sk" style={{ height: 150, borderRadius: 20 }} /><div className="sk" style={{ height: 110, borderRadius: 20 }} />
-    <div className="grid2"><div className="sk" style={{ height: 120, borderRadius: 20 }} /><div className="sk" style={{ height: 120, borderRadius: 20 }} /></div>
+    <div className="sk" style={{ height: 150, borderRadius: "var(--r-lg)" }} /><div className="sk" style={{ height: 110, borderRadius: "var(--r-lg)" }} />
+    <div className="grid2"><div className="sk" style={{ height: 120, borderRadius: "var(--r-lg)" }} /><div className="sk" style={{ height: 120, borderRadius: "var(--r-lg)" }} /></div>
   </main>;
 }
 
@@ -113,6 +113,20 @@ export function Sparkline({ pts, label }: { pts: number[]; label: string }) {
 
 export const clean = (v: string) => String(v || "").replace(",", ".").replace(/[^0-9.\-]/g, "");
 
+const HINT = "rebuild-hint-";
+/** Has this feature been used on this device? (For helper text that isn't tied to saved data.) */
+export const hintUsed = (id: string) => { try { return localStorage.getItem(HINT + id) === "1"; } catch { return false; } };
+export const markHint = (id: string) => { try { localStorage.setItem(HINT + id, "1"); } catch { /* ignore */ } };
+/**
+ * Helper text that explains a feature: shown until you've used it, after that only when you tap the (i).
+ * Put `button` next to the heading and render the explanation when `show` is true.
+ */
+export function useHint(used: boolean) {
+  const [open, setOpen] = useState(false);
+  const button = used ? <button className="infobtn" aria-label="What is this?" aria-expanded={open} onClick={e => { e.stopPropagation(); haptic("tick"); setOpen(!open); }}>i</button> : null;
+  return { show: !used || open, button };
+}
+
 /** A card that shows only its title until tapped, for reference info most people won't need every day. */
 export function Expand({ title, children }: { title: string; children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -127,7 +141,9 @@ export function Title({ text, extra }: { text: string; extra?: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null), [compact, setCompact] = useState(false);
   useEffect(() => {
     const el = ref.current; if (!el) return;
-    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting && e.boundingClientRect.top < 60), { rootMargin: "-56px 0px 0px 0px" });
+    // The compact bar takes over only once the big title has fully left the visible area (below the status bar on iPhone).
+    const safeTop = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sat")) || 0;
+    const io = new IntersectionObserver(([e]) => setCompact(!e.isIntersecting && e.boundingClientRect.top < 60), { rootMargin: `-${safeTop + 6}px 0px 0px 0px` });
     io.observe(el); return () => io.disconnect();
   }, []);
   return <>

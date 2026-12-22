@@ -4,7 +4,8 @@ import { addDays, fmt, monday, WD } from "../lib/dates.ts";
 import { dayDef, dayKey, EX, MUSCLES, sessionPlan, type Muscle } from "../lib/program.ts";
 import { e1, goodSet, prBoard } from "../lib/progression.ts";
 import type { Session } from "../lib/types.ts";
-import { LineChart, Title } from "../ui/common.tsx";
+import { LineChart, Title, useHint } from "../ui/common.tsx";
+import { Collapse } from "../ui/motion.tsx";
 
 const anyDone = (s?: Session) => !!s && Object.values(s.sets || {}).some(a => a.some(x => x.done));
 
@@ -22,7 +23,8 @@ export default function Progress() {
 
   // PR board: newest records first.
   const prs = prBoard(sessions).filter(r => EX[r.id]).sort((a, b) => (a.best.date < b.best.date ? 1 : a.best.date > b.best.date ? -1 : EX[a.id].n.localeCompare(EX[b.id].n)));
-  const [allPrs, setAllPrs] = useState(false);
+  const [allPrs, setAllPrs] = useState(false), [musDetails, setMusDetails] = useState(false);
+  const calHint = useHint(Object.values(sessions).filter(anyDone).length >= 3);
   const recent = (d: string) => d >= addDays(today, -14);
 
   const [wkOff, setWkOff] = useState(0);
@@ -55,13 +57,12 @@ export default function Progress() {
     </section>
 
     {prs.length > 0 && <section className="card">
-      <div className="row"><h2>Personal records</h2><span className="xs muted">all-time best</span></div>
-      <div className="prboard">{(allPrs ? prs : prs.slice(0, 8)).map(r => <button key={r.id} onClick={() => { setExId(r.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-        <span className="n"><b>{EX[r.id].n}</b><span className="xs muted">{fmt(r.best.date, { day: "numeric", month: "short", year: "2-digit" })}{r.heaviest.w > r.best.w ? ` · heaviest ${r.heaviest.w} kg × ${r.heaviest.r}` : ""}</span></span>
-        <span className="v">{recent(r.best.date) && <span className="pill up">new</span>}{EX[r.id].bw ? <><b>{r.heaviest.w > 0 ? "+" : ""}{r.heaviest.w} kg × {r.heaviest.r}</b><span className="xs muted">bodyweight{r.heaviest.w ? " + added" : ""}</span></>
-          : <><b>{r.best.w} × {r.best.r}</b><span className="xs muted">≈ {Math.round(r.best.e1)} kg 1RM</span></>}</span>
+      <h2>Personal records</h2>
+      <div className="prboard">{(allPrs ? prs : prs.slice(0, 5)).map(r => <button key={r.id} onClick={() => { setExId(r.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+        <span className="n"><b>{EX[r.id].n}</b><span className="xs muted">{fmt(r.best.date, { day: "numeric", month: "short" })}{EX[r.id].bw ? "" : ` · about ${Math.round(r.best.e1)} kg 1RM`}</span></span>
+        <span className="v">{recent(r.best.date) && <span className="pill up">new</span>}<b>{EX[r.id].bw ? `${r.heaviest.w > 0 ? "+" : ""}${r.heaviest.w} kg × ${r.heaviest.r}` : `${r.best.w} × ${r.best.r}`}</b></span>
       </button>)}</div>
-      {prs.length > 8 && <button className="link" style={{ alignSelf: "flex-start" }} onClick={() => setAllPrs(!allPrs)}>{allPrs ? "Show less" : `All ${prs.length} exercises`}</button>}
+      {prs.length > 5 && <button className="link" style={{ alignSelf: "flex-start" }} onClick={() => setAllPrs(!allPrs)}>{allPrs ? "Show less" : `All ${prs.length} exercises`}</button>}
     </section>}
 
     <section className="card">
@@ -70,16 +71,19 @@ export default function Progress() {
           <span className="small muted">{wkOff === 0 ? "This week" : fmt(m, { day: "numeric", month: "short" })}</span>
           <button className="iconbtn" aria-label="Next week" disabled={wkOff >= 0} onClick={() => setWkOff(w => Math.min(0, w + 1))}>›</button></div></div>
       <Heatmap vol={vol} />
-      <div className="legend"><span><i style={{ background: "var(--heat-0)" }} />0 sets</span><span><i style={{ background: "var(--heat-1)" }} />1–3</span><span><i style={{ background: "var(--heat-2)" }} />4–6</span><span><i style={{ background: "var(--heat-3)" }} />7–9</span><span><i style={{ background: "var(--heat-4)" }} />10+</span></div>
-      <div className="vol">{MUSCLES.filter(k => vol[k]).map(k => <FragmentRow key={k} k={k} v={vol[k]!} />)}</div>
-      {!Object.keys(vol).length && <p className="small muted">No training scheduled this week.</p>}
+      {Object.keys(vol).length ? <button className="link mut" style={{ alignSelf: "flex-start" }} aria-expanded={musDetails} onClick={() => setMusDetails(!musDetails)}>{musDetails ? "Hide details" : "Sets per muscle"}</button>
+        : <p className="small muted">No training scheduled this week.</p>}
+      <Collapse open={musDetails}>
+        <div className="legend"><span><i style={{ background: "var(--heat-0)" }} />0 sets</span><span><i style={{ background: "var(--heat-1)" }} />1–3</span><span><i style={{ background: "var(--heat-2)" }} />4–6</span><span><i style={{ background: "var(--heat-3)" }} />7–9</span><span><i style={{ background: "var(--heat-4)" }} />10+</span></div>
+        <div className="vol">{MUSCLES.filter(k => vol[k]).map(k => <FragmentRow key={k} k={k} v={vol[k]!} />)}</div>
+      </Collapse>
     </section>
 
     <section className="card">
-      <h2>Consistency</h2>
+      <h2>Consistency {calHint.button}</h2>
       <Calendar />
-      <div className="legend"><span><i style={{ background: "var(--heat-4)" }} />workout</span><span><i style={{ background: "var(--heat-2)" }} />partly done</span><span><i style={{ background: "var(--heat-0)", boxShadow: "inset 0 0 0 4px var(--heat-0), inset 0 0 0 9px var(--muted)" }} />weigh-in</span></div>
-      <p className="small muted">{Object.values(sessions).filter(anyDone).length} workouts and {Object.keys(body).filter(d => body[d].w).length} weigh-ins logged so far.</p>
+      {calHint.show && <div className="legend"><span><i style={{ background: "var(--heat-4)" }} />workout</span><span><i style={{ background: "var(--heat-2)" }} />partly done</span><span><i style={{ background: "var(--heat-0)", boxShadow: "inset 0 0 0 4px var(--heat-0), inset 0 0 0 9px var(--muted)" }} />weigh-in</span></div>}
+      <p className="small muted">{Object.values(sessions).filter(anyDone).length} workouts · {Object.keys(body).filter(d => body[d].w).length} weigh-ins</p>
     </section>
   </>;
 }

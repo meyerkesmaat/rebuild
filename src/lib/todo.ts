@@ -1,24 +1,32 @@
-import { daysBetween } from "./dates.ts";
-import { lastWaist } from "./body.ts";
-import { dayDef, dayKey, sessionPlan } from "./program.ts";
+// What's on today's list. One source for both the Today card on Home and the badge on the Home tab,
+// so the two can never disagree.
+import { addDays } from "./dates.ts";
+import { dayDef, dayKey, phase, sessionPlan, thaiDay, thaiSwap } from "./program.ts";
 import type { Ctx } from "./types.ts";
 
-export type TodoKind = "bw" | "ex" | "food" | "checkin";
-export interface Todo { kind: TodoKind; title: string; detail: string }
+export type TodayKey = "w" | "ex" | "recovery" | "rest" | "thai" | "thaiy" | "arms" | "food" | "checkin";
+export interface TodayRow {
+  key: TodayKey; done: boolean;
+  /** Rows that are offers, not obligations (rest-day mobility, lifting on a skipped Muay Thai day): never counted as open. */
+  optional?: boolean;
+}
+export interface TodayState { rows: TodayRow[]; dk: string; sets: { done: number; total: number }; finished: boolean; open: number }
 
-export function todoItems(ctx: Ctx, date: string, checkinDue = false): Todo[] {
-  const { profile, body, sessions } = ctx, items: Todo[] = [], e = body[date] || { date };
-  if (!e.w) items.push({ kind: "bw", title: "Weigh in", detail: "Morning, after the toilet, before food" });
-  const dk = dayKey(profile, date);
-  if (profile.clearance && date >= profile.clearance && dayDef(profile, dk) && !dayDef(profile, dk).optional) {
-    const s = sessions[`s-${date}-${dk}`], pl = sessionPlan(profile, date, dk, s).filter(p => !p.skipped);
-    const tot = pl.reduce((a, p) => a + p.sets, 0), dn = s ? pl.reduce((a, p) => a + Math.min(p.sets, (s.sets[p.id] || []).filter(x => x.done).length), 0) : 0;
-    if (dn < tot && !s?.finishedAt) items.push({ kind: "ex", title: `${dayDef(profile, dk).name}: ${tot - dn} set${tot - dn === 1 ? "" : "s"} to log`, detail: dn ? "Keep going" : "Today's workout" });
-  }
-  if (checkinDue) items.push({ kind: "checkin", title: "Weekly check-in", detail: "Review last week and set your calories" });
-  if (!e.kcal) items.push({ kind: "food", title: "Calories", detail: "Your total for the day, before bed" });
-  if (!e.p && !e.pOk) items.push({ kind: "food", title: "Protein", detail: "Grams, or tick the 120 g check" });
-  const lw = lastWaist(body, date);
-  if (profile.waistOn && (!lw || daysBetween(lw, date) >= 7)) items.push({ kind: "food", title: "Waist", detail: "Weekly measurement at the navel" });
-  return items;
+export function todayState(ctx: Ctx, date: string, checkinDue = false): TodayState {
+  const { profile, body, sessions } = ctx, e = body[date] || { date };
+  const ph = phase(profile, date), dk = dayKey(profile, date), day = dayDef(profile, dk), s = sessions[`s-${date}-${dk}`];
+  const pl = day && ph.key !== "recovery" ? sessionPlan(profile, date, dk, s).filter(p => !p.skipped) : [];
+  const total = pl.reduce((a, p) => a + p.sets, 0), done = s ? pl.reduce((a, p) => a + Math.min(p.sets, (s.sets[p.id] || []).filter(x => x.done).length), 0) : 0;
+  const finished = !!s?.finishedAt, thai = thaiDay(profile, date), yd = addDays(date, -1);
+  const rows: TodayRow[] = [{ key: "w", done: !!e.w }];
+  if (ph.key === "recovery") rows.push({ key: "recovery", done: true });
+  else if (day && total > 0) rows.push({ key: "ex", done: finished || done >= total });
+  else if (dk !== "mt") rows.push({ key: "rest", done: false, optional: true });
+  // Muay Thai today, unless you swapped it for lifting (then it's already logged as skipped).
+  if (thai && !thaiSwap(profile, date, dk)) rows.push({ key: "thai", done: !!e.thai });
+  if (dk === "mt" && e.thai === "skip") rows.push({ key: "arms", done: false, optional: true });
+  if (!thai && thaiDay(profile, yd) && !body[yd]?.thai) rows.push({ key: "thaiy", done: false });
+  rows.push({ key: "food", done: !!e.kcal && !!(e.p || e.pOk) });
+  if (checkinDue) rows.push({ key: "checkin", done: false });
+  return { rows, dk, sets: { done, total }, finished, open: rows.filter(r => !r.done && !r.optional).length };
 }

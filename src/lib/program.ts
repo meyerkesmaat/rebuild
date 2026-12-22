@@ -1,5 +1,5 @@
 import { addDays, daysBetween, monday, wdIdx } from "./dates.ts";
-import type { Profile, Session } from "./types.ts";
+import type { CustomProgram, Profile, Session } from "./types.ts";
 
 export interface Exercise {
   n: string; m: Muscle; s: number; r: [number, number]; rest: number; inc: number;
@@ -179,8 +179,9 @@ export const buildStart = (p: Profile) => addDays(monday(p.clearance), 21);
 export function phase(p: Profile, date: string): Phase {
   const none = { block: 0, deload: false, tech: false };
   if (!p.clearance || date < p.clearance) return { key: "recovery", name: "Recovery", w: 0, wk: 0, rir: 3, ...none };
-  if (customOn(p, date)) { // a generated program: straight into 6-week build blocks from its start
-    const b = Math.floor(daysBetween(p.program!.start, monday(date)) / 7), block = Math.floor(b / 6) + 1, wk = (b % 6) + 1;
+  const prog = programFor(p, date);
+  if (prog) { // a generated program: straight into 6-week build blocks from its start
+    const b = Math.floor(daysBetween(prog.start, monday(date)) / 7), block = Math.floor(b / 6) + 1, wk = (b % 6) + 1;
     const deload = wk === 6 || !!p.deloads?.includes(monday(date));
     return { key: "build", name: "Block " + block, w: b + 1, wk, block, deload, rir: deload ? 3 : [1, 0, 0, 0, 0, 3][wk - 1], tech: !deload && wk >= 3 && wk <= 5 };
   }
@@ -194,16 +195,38 @@ export function phase(p: Profile, date: string): Phase {
 export const targetRir = (ex: Exercise, ph: Phase) => (ph.key === "re" && ex.chest ? Math.max(3, ph.rir) : ph.rir);
 
 /** Your generated program applies from its start date; before that (and without one) the built-in split does. */
-export const customOn = (p: Profile, date: string) => !!p.program && date >= p.program.start;
+export function programFor(p: Profile, date: string): CustomProgram | undefined {
+  if (p.program && date >= p.program.start) return p.program;
+  return p.pastPrograms?.find(q => date >= q.start && date < q.end);
+}
+export const customOn = (p: Profile, date: string) => !!programFor(p, date);
+/**
+ * The profile change for starting a new generated program (or going back to the built-in split when `next` is null)
+ * without rewriting days you already trained: a program that has started keeps its own period, up to the day the next one begins.
+ * Going back to the built-in split takes effect next Monday.
+ */
+export function switchProgram(p: Profile, next: CustomProgram | null, today: string): Partial<Profile> {
+  const past = [...(p.pastPrograms ?? [])], cur = p.program, end = next ? next.start : addDays(monday(today), 7);
+  if (cur && cur.start <= today && cur.start < end) past.push({ ...cur, end });
+  return { program: next ?? undefined, pastPrograms: past.length ? past : undefined };
+}
 /** A training day by key: from your generated program, otherwise from the built-in split. Undefined for "rest", "mt" and so on. */
 export const dayDef = (p: Profile, dk: string): Day => {
-  const c = p.program?.days?.[dk];
+  const c = p.program?.days?.[dk] ?? p.pastPrograms?.map(q => q.days[dk]).find(Boolean);
   return (c ? { name: c.name, focus: c.focus, items: c.items.map(i => [i.m, i.a ?? null, i.s] as [string, string | null, number?]) } : DAYS[dk]) as Day;
 };
+/** Weekdays with Muay Thai (Monday = 0): the ones you picked, Tuesday and Thursday by default, none when it's off. */
+export const thaiDays = (p: Profile): number[] => (p.mt ? p.mtDays ?? [1, 3] : []);
+/**
+ * What's planned on a date before any rescheduling. A Muay Thai weekday keeps its lifting session (a double day),
+ * except when that session is optional or the day is free: then it's a Muay Thai day without lifting ("mt").
+ */
 export function scheduledDay(p: Profile, date: string) {
-  if (customOn(p, date)) return p.program!.schedule[wdIdx(date)] ?? "rest";
-  const k = SCHEDULE[wdIdx(date)];
-  return k === "arms" && p.mt ? "mt" : k;
+  const wd = wdIdx(date), thai = thaiDays(p).includes(wd);
+  const prog = programFor(p, date);
+  if (prog) { const k = prog.schedule[wd] ?? "rest"; return k === "rest" || k === "mt" ? (thai ? "mt" : "rest") : k; }
+  const k = SCHEDULE[wd];
+  return thai && (k === "rest" || DAYS[k]?.optional) ? "mt" : k;
 }
 /** The day key for a date, after rescheduling. Can be a DAYS key, "rest", "mt", "moved" or "skipped". */
 export function dayKey(p: Profile, date: string) {
@@ -227,7 +250,13 @@ function pickId(p: Profile, main: string, alt: string | null, useAlt: boolean, u
     || Object.keys(EX).find(id => EX[id].m === m.m && !EX[id].lb && !isOut(p, id) && !used.has(id)) || null;
 }
 
-export interface PlanItem { id: string; ex: Exercise; sets: number; base: string; other: string | null; swappedFrom?: string; skipped?: boolean; dropped?: boolean }
+export interface PlanItem { id: string; ex: Exercise; sets: number; base: string; other: string | null; swappedFrom?: string; skipped?: boolean; dropped?: boolean;
+  /** Sets taken off for a short session. */
+  cut?: number;
+  /** Superset made for a short session: do this exercise id right after, without rest. */
+  ss?: string }
+/** The exercise to do right after this one without rest: a fixed superset, or one made for a short session. */
+export const ssOf = (p: PlanItem) => p.ss ?? p.ex.ss;
 
 export function basePlan(p: Profile, date: string, dk: string): PlanItem[] {
   const ph = phase(p, date), day = dayDef(p, dk);
@@ -264,28 +293,97 @@ export function sessionPlan(p: Profile, date: string, dk: string, s?: Session | 
     pl = pl.map((it, i) => ({ it, i })).sort((a, b) => (pos(a.it.base) - pos(b.it.base)) || a.i - b.i).map(x => x.it);
   }
   pl = pl.map(it => ({ ...it, skipped: !!s?.skipped?.[it.base] }));
-  if (s?.short) {
-    const keep = shortKeep(pl.filter(it => !it.skipped), s);
-    pl = pl.map(it => (it.skipped || keep.has(it.base) ? it : { ...it, skipped: true, dropped: true }));
-  }
-  return pl;
+  return isShort(p, date, dk, s) ? shorten(pl, s) : pl;
 }
 
 /** Rough session length in minutes: every set plus its rest, and a couple of minutes per exercise to set up. */
-export const estMinutes = (items: PlanItem[]) => Math.round(items.reduce((a, p) => a + p.sets * ((p.ex.ss ? 0 : p.ex.rest) + 45), 0) / 60) + items.length * 2;
+export const estMinutes = (items: PlanItem[]) => Math.round(items.reduce((a, p) => a + p.sets * ((ssOf(p) && items.some(q => q.id === ssOf(p)) ? 0 : p.ex.rest) + 45), 0) / 60) + items.length * 2;
 export const SHORT_MIN = 30;
 const importance = (ex: Exercise) => (ex.c && ex.pri ? 3 : ex.c ? 2 : ex.pri ? 1 : 0);
-/** Which exercises stay in a short session: big priority lifts first, then the rest while it still fits in ~30 min. Started exercises always stay. */
-function shortKeep(items: PlanItem[], s: Session): Set<string> {
-  const started = (it: PlanItem) => (s.sets?.[it.id] || []).some(x => x.done);
-  const order = items.map((it, i) => ({ it, i })).sort((a, b) => (Number(started(b.it)) - Number(started(a.it))) || (importance(b.it.ex) - importance(a.it.ex)) || a.i - b.i);
-  const keep: PlanItem[] = [];
-  for (const { it } of order) if (started(it) || !keep.length || estMinutes([...keep, it]) <= SHORT_MIN) keep.push(it);
-  return new Set(keep.map(it => it.base));
+/** Your priority muscles (the ones with priority exercises in the library): trimmed last. */
+const PRIORITY = new Set<Muscle>(Object.values(EX).filter(e => e.pri).map(e => e.m));
+
+/**
+ * The 30-minute version of a session. Growth follows hard sets per muscle per week, and the first set for a muscle
+ * gives the most, so time is taken where it costs least, in this order, until the session fits:
+ *  1. muscles with 3 or more sets today give up sets, from their least important exercise first
+ *     (a second exercise for the same muscle goes before the main one);
+ *  2. two small exercises for different muscles are paired as a superset, which saves their rest;
+ *  3. muscles go down to one set, non-priority muscles first;
+ *  4. only then are exercises dropped, and never the last one for a priority muscle while others remain.
+ * Exercises you already started are never cut below what you did.
+ */
+function shorten(all: PlanItem[], s?: Session | null): PlanItem[] {
+  let items = all.map(it => ({ ...it }));
+  // The cuts are decided from the plan alone, so the session doesn't reshuffle while you train.
+  // What you've logged only adds back: see the end of this function.
+  const logged = (it: PlanItem) => (s?.sets?.[it.id] || []).filter(x => x.done).length;
+  const done = (_it: PlanItem) => 0;
+  const live = () => items.filter(it => !it.skipped);
+  const over = () => estMinutes(live()) > SHORT_MIN;
+  const setsOf = (m: Muscle) => live().filter(it => it.ex.m === m).reduce((n, it) => n + it.sets, 0);
+  const muscles = () => [...new Set(live().map(it => it.ex.m))];
+  /** The set a muscle would give up next: from its least important exercise that still has one to give. */
+  const giver = (m: Muscle) => live().filter(x => x.ex.m === m && x.sets > done(x)).sort((x, y) => importance(x.ex) - importance(y.ex) || items.indexOf(y) - items.indexOf(x))[0];
+  /** Minutes saved by that set (plus the set-up time when the exercise goes entirely). */
+  const saving = (m: Muscle) => { const it = giver(m); return it ? ((ssOf(it) ? 0 : it.ex.rest) + 45) / 60 + (it.sets === 1 ? 2 : 0) : 0; };
+  /** Take one set from the least important exercise of a muscle; an exercise left with none is dropped. */
+  const take = (m: Muscle) => {
+    const it = giver(m);
+    if (!it) return false;
+    it.sets--; it.cut = (it.cut ?? 0) + 1;
+    if (it.sets <= 0) { it.sets = 1; it.skipped = true; it.dropped = true; }
+    return true;
+  };
+  let guard = 80;
+  // 1. no muscle needs more than two sets today
+  while (over() && guard--) {
+    const m = muscles().filter(x => setsOf(x) >= 3).sort((x, y) => setsOf(y) - setsOf(x) || Number(PRIORITY.has(x)) - Number(PRIORITY.has(y)))[0];
+    if (!m || !take(m)) break;
+  }
+  // 2. supersets of small exercises for different muscles
+  while (over() && guard--) {
+    const free = live().filter(it => !it.ex.c && !ssOf(it) && !live().some(q => ssOf(q) === it.id) && done(it) === 0);
+    const lead = free.find(x => free.some(y => y.ex.m !== x.ex.m)), mate = lead && free.find(y => y.ex.m !== lead.ex.m);
+    if (!lead || !mate) break;
+    lead.ss = mate.id;
+    items = items.filter(it => it !== mate); items.splice(items.indexOf(lead) + 1, 0, mate);
+  }
+  // 3. down to one set per muscle: non-priority muscles first, and among equals the smallest cut that is enough
+  while (over() && guard--) {
+    const need = estMinutes(live()) - SHORT_MIN, enough = (m: Muscle) => saving(m) >= need - 0.5;
+    const m = muscles().filter(x => setsOf(x) >= 2 && giver(x)).sort((x, y) => Number(PRIORITY.has(x)) - Number(PRIORITY.has(y))
+      || Number(enough(y)) - Number(enough(x)) || (enough(x) ? saving(x) - saving(y) : saving(y) - saving(x)))[0];
+    if (!m || !take(m)) break;
+  }
+  // 4. last resort: drop whole exercises, least important first
+  while (over() && live().length > 2 && guard--) {
+    const it = live().filter(x => done(x) === 0).sort((x, y) => Number(PRIORITY.has(x.ex.m)) - Number(PRIORITY.has(y.ex.m)) || importance(x.ex) - importance(y.ex) || items.indexOf(y) - items.indexOf(x))[0];
+    if (!it) break;
+    it.skipped = true; it.dropped = true;
+  }
+  // An exercise you started stays, with at least the sets you did.
+  for (const it of items) {
+    const d = logged(it), orig = all.find(a => a.base === it.base)!;
+    if (!d) continue;
+    if (it.dropped) { it.skipped = false; it.dropped = false; it.sets = Math.max(1, Math.min(d, orig.sets)); }
+    else it.sets = Math.max(it.sets, Math.min(d, orig.sets));
+    it.cut = orig.sets - it.sets || undefined;
+  }
+  return items;
 }
 
-/** Days with Muay Thai: Tuesday evening and the Thursday that replaces Arms. */
-export const thaiDay = (p: Profile, date: string) => !!p.mt && (wdIdx(date) === 1 || dayKey(p, date) === "mt");
+/** Is there Muay Thai on this date? */
+export const thaiDay = (p: Profile, date: string) => thaiDays(p).includes(wdIdx(date));
+/** A lifting session on a day you also do Muay Thai. Not when you swapped a skipped Muay Thai day for lifting. */
+export const doubleDay = (p: Profile, date: string, dk: string) => thaiDay(p, date) && !!dayDef(p, dk) && !thaiSwap(p, date, dk);
+/** Arms on a Muay Thai-only day: you skipped Muay Thai and lift instead. */
+export const thaiSwap = (p: Profile, date: string, dk: string) => dk === "arms" && scheduledDay(p, date) === "mt" && p.overrides?.[date] === "arms";
+/**
+ * Is this the 30-minute version? Your own choice for the session wins (Only 30 min? / Back to the full session).
+ * Without one, a double day starts short, unless you turned that off under Settings.
+ */
+export const isShort = (p: Profile, date: string, dk: string, s?: Session | null) => s?.short ?? (p.mtShort !== false && doubleDay(p, date, dk));
 
 export function coachNotes(p: Profile, date: string, dk: string): string[] {
   const ph = phase(p, date), out: string[] = [];
@@ -305,7 +403,7 @@ export function coachNotes(p: Profile, date: string, dk: string): string[] {
       "Deload. One set per exercise, about 90% weight, stop 3 reps short (RPE 7). Fatigue drops, strength comes back."][ph.wk - 1]);
     if (!ph.deload) out.push("Big lifts: a heavy top set, then a back-off set about 10% lighter. Both to failure.");
   }
-  if (p.mt && wdIdx(date) === 1) out.push("Muay Thai tonight. Lift at least 6 hours before, or keep this session short.");
+  if (doubleDay(p, date, dk)) out.push(p.mtShort !== false ? "Muay Thai today too, so this is the 30-minute version. Feeling good? Switch to the full session above." : "Muay Thai today too. Lift at least 6 hours before, or keep this session short.");
   return out;
 }
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { EX, MUSCLES, type Muscle } from "../lib/program.ts";
 import { CUES } from "../lib/cues.ts";
 import { useStore } from "../lib/store.tsx";
-import { Modal } from "./common.tsx";
+import { hintUsed, markHint, Modal } from "./common.tsx";
 import { ExFigure, WatchHow } from "./figure.tsx";
 import { haptic } from "./motion.tsx";
 
@@ -28,9 +28,9 @@ export function LibraryList() {
   const [m, setM] = useState<Muscle>("Back"), [info, setInfo] = useState<string | null>(null);
   const ids = Object.keys(EX).filter(id => EX[id].m === m).sort((a, b) => Number(!!EX[a].lb) - Number(!!EX[b].lb) || Number(!!EX[b].c) - Number(!!EX[a].c));
   return <>
-    <p className="small muted">{Object.keys(EX).length} exercises. Tap one for the drawing, cues and a video. To use one, long-press an exercise in a workout and choose Swap today or Replace for good.</p>
+    {!hintUsed("library") && <p className="small muted">Tap an exercise for its drawing, cues and a video. To use one, long-press an exercise in a workout and choose Swap today or Replace for good.</p>}
     <div className="tags" role="group" aria-label="Muscle">{MUSCLES.map(k => <button key={k} className="tag pick" aria-pressed={m === k} onClick={() => { haptic("tick"); setM(k); }}>{k}</button>)}</div>
-    <div className="liblist">{ids.map(id => <button key={id} onClick={() => setInfo(id)}>
+    <div className="liblist">{ids.map(id => <button key={id} onClick={() => { markHint("library"); setInfo(id); }}>
       <ExFigure id={id} size={52} />
       <span><b>{EX[id].n}</b><br /><span className="xs muted">{EX[id].r[0]}–{EX[id].r[1]} reps · {exTags(id)}{profile.unavailable?.[id] ? " · replaced" : ""}</span></span>
     </button>)}</div>

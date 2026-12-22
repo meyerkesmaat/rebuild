@@ -7,7 +7,7 @@ import { calorieAdvice, dayTargets, dayType, expenditure } from "../lib/energy.t
 import { WD } from "../lib/dates.ts";
 import { compressImage } from "../lib/image.ts";
 import type { Pace, PhotoMeta } from "../lib/types.ts";
-import { clean, LineChart, Modal, Seg, Sparkline, Switch, Title } from "../ui/common.tsx";
+import { clean, LineChart, Modal, Seg, Sparkline, Switch, Title, useHint } from "../ui/common.tsx";
 import { NumInput } from "../ui/numpad.tsx";
 import { haptic } from "../ui/motion.tsx";
 import { useHealth } from "../lib/useHealth.ts";
@@ -32,7 +32,7 @@ export default function Body() {
   const protDays = wk.filter(d => protHit(body, d)).length;
   const kc = wk.map(d => body[d]?.kcal).filter((x): x is number => !!x);
   const avgK = kc.length ? Math.round(kc.reduce((a, b) => a + b, 0) / kc.length) : null;
-  const [kIn, setKIn] = useState(String(profile.kcalStart ?? "")), [waistIn, setWaistIn] = useState(""), [msg, setMsg] = useState("");
+  const [kIn, setKIn] = useState(String(profile.kcalStart ?? "")), [waistIn, setWaistIn] = useState(""), [msg, setMsg] = useState(""), [adjust, setAdjust] = useState(false);
   const pillCls = { ok: "ok", fast: "bad", slow: "warn" }, pillTxt = { ok: "On track", fast: "Too fast", slow: build ? "Too slow" : "Losing" };
 
   const lw = lastWaist(body, today), lw4 = lw ? lastWaist(body, addDays(lw, -25)) : null;
@@ -42,8 +42,9 @@ export default function Body() {
     waistTxt = `Since ${fmt(lw4, { day: "numeric", month: "short" })}: waist ${dw >= 0 ? "+" : ""}${dw.toFixed(1)} cm, weight ${dwt >= 0 ? "+" : ""}${dwt.toFixed(1)} kg. ` +
       ((dw / wks) * 4 > 1 ? "Growing fast: likely fat. Slow down." : dwt > 0.3 && dw <= 0.5 ? "Mostly lean gain." : "Steady.");
   }
+  const trendHint = useHint(ds.length >= 14);
   const target = profile.kcalTarget ?? ca.target;
-  const week = target ? dayTargets(profile, today, target, gh) : {}, todayK = profile.kcalCycle ? week[today] : target;
+  const week = target ? dayTargets(profile, today, target, gh, body) : {}, todayK = profile.kcalCycle ? week[today] : target;
 
   return <>
     <header className="head"><Title text="Body" /></header>
@@ -61,33 +62,37 @@ export default function Body() {
       </div>
     </section>
 
-    <section className="card"><h2>Weight trend</h2>
+    <section className="card"><h2>Weight trend {trendHint.button}</h2>
       {raw.length ? <>
         <LineChart series={[{ pts: raw, dots: true }, { pts: trendPts, line: true }]} label="Bodyweight and trend" band={d => targetBW(profile, d)} />
-        <div className="legend"><span><i style={{ background: "var(--muted)" }} />daily weigh-in</span><span><i style={{ background: "var(--warn)" }} />tagged day</span><span><i style={{ background: "var(--accent)" }} />trend</span><span><i style={{ background: "var(--soft)" }} />target</span></div>
+        {trendHint.show && <div className="legend"><span><i style={{ background: "var(--muted)" }} />daily weigh-in</span><span><i style={{ background: "var(--warn)" }} />tagged day</span><span><i style={{ background: "var(--accent)" }} />trend</span><span><i style={{ background: "var(--soft)" }} />target</span></div>}
       </> : <p className="muted small">Daily weigh-ins appear here with a smoothed trend line.</p>}
     </section>
 
     <section className="card">
-      <div className="row"><h2>Calories</h2>{ca.src === "tdee" && <span className={"pill " + (ca.paused ? "warn" : ca.conf === "high" ? "ok" : "")}>{ca.paused ? "paused" : ca.conf === "high" ? "high confidence" : ca.conf === "medium" ? "medium confidence" : "low confidence"}</span>}</div>
-      {target && <div className="row start" style={{ alignItems: "baseline" }}><span className="big">{(todayK ?? target).toLocaleString("en-GB")}</span><span className="muted">kcal {profile.kcalCycle ? "today" : "a day"}{profile.kcalTarget ? " · from your check-in" : ""}</span></div>}
-      {profile.kcalCycle && target && <div className="kweek">{Object.entries(week).map(([d, k], i) => <div key={d} className={d === today ? "on" : ""}><span className="xs muted">{WD[i][0]}</span><b>{k}</b><span className="xs muted">{{ rest: "rest", lift: "lift", mt: "thai", both: "both" }[dayType(profile, d)]}</span></div>)}</div>}
-      {ca.src === "tdee" ? <>
-        <div className="row small" style={{ flexWrap: "nowrap" }}><span>Maintenance <b>{ca.tdee!.toLocaleString("en-GB")}</b>{build && <> + <b>{ca.surplus}</b> for {PACES[paceOf(profile)].label.toLowerCase()} pace</>}{ca.adj ? <> {ca.adj > 0 ? "+" : "−"} <b>{Math.abs(ca.adj)}</b></> : null}</span>
-          <Sparkline pts={ex.series.slice(-28).map(x => x[1])} label="Your maintenance calories over the last 4 weeks" /></div>
-        {ca.paused && <p className="small" style={{ color: "var(--warn)" }}>Fewer than 4 of the last 7 days have a food log, so maintenance is on hold until you log again.</p>}
-      </> : <p className="small muted">{ca.src === "start" ? <>From your own estimate for now. Log your food for two weeks and the app measures your real maintenance ({ca.n}/10 days).</> : <>Enter your usual calories (most people your size: 2,400–2,700).</>}</p>}
-      {ca.note && <div className="prog">{ca.note}{profile.kcalTarget && ca.target && ca.target !== profile.kcalTarget ? <> Next check-in: <b>{ca.target.toLocaleString("en-GB")} kcal</b>.</> : null}</div>}
-      {ca.src !== "tdee" && <div className="row start"><span className="small"><b>Usual calories</b></span>
-        <NumInput className="num" unit="kcal" value={kIn} placeholder="kcal" title="Usual daily calories" onChange={setKIn} />
-        <button className="btn ghost sm" onClick={() => { const k = parseInt(clean(kIn), 10); if (kIn.trim() && !(k >= 1000 && k <= 6000)) { setMsg("Enter daily calories between 1000 and 6000."); return; } st.updateProfile({ kcalStart: kIn.trim() ? k : null }); setMsg("Saved."); }}>Save</button></div>}
+      <div className="row"><h2>Calories</h2><button className="btn ghost sm" onClick={() => { haptic("tap"); setAdjust(true); }}>Adjust</button></div>
+      {target ? <div className="row start" style={{ alignItems: "baseline" }}><span className="big">{(todayK ?? target).toLocaleString("en-GB")}</span><span className="muted">kcal {profile.kcalCycle ? "today" : "a day"}</span></div>
+        : <p className="small muted">Tap Adjust and enter your usual calories to get a target.</p>}
+      {profile.kcalCycle && target && <div className="kweek">{Object.entries(week).map(([d, k], i) => <div key={d} className={d === today ? "on" : ""}><span className="xs muted">{WD[i][0]}</span><b>{k}</b></div>)}</div>}
+      {ca.src === "tdee" && <p className="small muted">Maintenance {ca.tdee!.toLocaleString("en-GB")}{build ? ` · ${ca.surplus + ca.adj >= 0 ? "+" : "−"}${Math.abs(ca.surplus + ca.adj)} for ${PACES[paceOf(profile)].label.toLowerCase()} pace` : ""}</p>}
+      {ca.src === "start" && <p className="small muted">From your own estimate, until two weeks of food logs are in ({ca.n}/10 days).</p>}
+      {ca.paused && <p className="small" style={{ color: "var(--warn)" }}>On hold: fewer than 4 of the last 7 days have a food log.</p>}
+      {ca.note && target && <p className="small">{ca.note}{profile.kcalTarget && ca.target && ca.target !== profile.kcalTarget ? <> Next check-in: <b>{ca.target.toLocaleString("en-GB")}</b>.</> : null}</p>}
+    </section>
+    {adjust && <Modal label="Calorie settings" onClose={() => setAdjust(false)}>
+      <h2>Calorie settings</h2>
       {build && <>
         <div className="toggle"><b>Pace</b>
           <Seg<Pace> value={paceOf(profile)} onChange={v2 => st.updateProfile({ pace: v2 })} label="Pace" options={[["lean", "Lean"], ["steady", "Steady"], ["fast", "Fast"]]} /></div>
-        <p className="xs muted">About {(targetRate(profile, today, tm[today]) * 4.345).toFixed(2)} kg a month ({PACES[paceOf(profile)].pct}% of your bodyweight). {PACES[paceOf(profile)].hint}{paceOf(profile) === "fast" && daysBetween(buildStart(profile), today) >= 84 ? " You've been building for 12+ weeks: Steady adds less fat from here." : ""}</p>
+        <p className="xs muted">About {(targetRate(profile, today, tm[today]) * 4.345).toFixed(2)} kg a month. {PACES[paceOf(profile)].hint}{paceOf(profile) === "fast" && daysBetween(buildStart(profile), today) >= 84 ? " You've been building for 12+ weeks: Steady adds less fat from here." : ""}</p>
       </>}
-      <div className="toggle"><span><b>More on training days</b><br /><span className="xs muted">Higher on lifting and Muay Thai days, lower on rest days, same weekly total</span></span>
+      <div className="toggle"><span><b>More on training days</b><br /><span className="xs muted">Same weekly total</span></span>
         <Switch on={!!profile.kcalCycle} onChange={v2 => st.updateProfile({ kcalCycle: v2 })} label="Day-specific calories" /></div>
+      {ca.src !== "tdee" && <div className="row start"><span className="small"><b>Usual calories</b></span>
+        <NumInput className="num" unit="kcal" value={kIn} placeholder="kcal" title="Usual daily calories" onChange={setKIn} />
+        <button className="btn ghost sm" onClick={() => { const k = parseInt(clean(kIn), 10); if (kIn.trim() && !(k >= 1000 && k <= 6000)) { setMsg("Enter daily calories between 1000 and 6000."); return; } st.updateProfile({ kcalStart: kIn.trim() ? k : null }); setMsg("Saved."); }}>Save</button></div>}
+      {ca.src === "tdee" && <div className="row small" style={{ flexWrap: "nowrap" }}><span>Maintenance, last 4 weeks{ca.conf ? <span className="muted"> · {ca.conf} confidence</span> : null}</span>
+        <Sparkline pts={ex.series.slice(-28).map(x => x[1])} label="Your maintenance calories over the last 4 weeks" /></div>}
       <div className="stats">
         <div className="stat"><b>{avgK ? avgK.toLocaleString("en-GB") : "–"}</b><span>avg kcal, 7 days</span></div>
         <div className="stat"><b>{protDays}/7</b><span>protein days</span></div>
@@ -95,7 +100,9 @@ export default function Body() {
       </div>
       <details className="small"><summary>How this number is made</summary>
         <p className="muted">Your maintenance is worked out from what you ate and what your weight trend did over the last three weeks, updated daily and smoothed so one odd week can't swing it. It doesn't matter whether you hit your target, only what happened. Unlogged days are filled in from your other days; with more than 3 missing in a week it pauses. On top comes a small surplus for your pace. Each weekly check-in moves the target by at most 150 kcal, and also looks at whether your lifts are going up.</p></details>
-    </section>
+      {msg && <p className="small" role="status">{msg}</p>}
+      <button className="btn block" onClick={() => setAdjust(false)}>Done</button>
+    </Modal>}
 
     {profile.waistOn && <section className="card">
       <div className="row"><h2>Waist</h2>{lw && <span className="muted small">{body[lw].waist} cm · {fmt(lw, { day: "numeric", month: "short" })}</span>}</div>
@@ -128,7 +135,7 @@ function Thumb({ meta, selected, onClick }: { meta: PhotoMeta; selected: boolean
 function Full({ id, label }: { id: string; label: string }) {
   const { getPhoto } = useStore(); const [src, setSrc] = useState<string | null>(null);
   useEffect(() => { let on = true; getPhoto(id).then(d => { if (on) setSrc(d); }); return () => { on = false; }; }, [id, getPhoto]);
-  return <figure>{src ? <img src={src} alt={label} /> : <div style={{ aspectRatio: "3/4", background: "var(--field)", borderRadius: 12 }} />}<figcaption>{label}</figcaption></figure>;
+  return <figure>{src ? <img src={src} alt={label} /> : <div style={{ aspectRatio: "3/4", background: "var(--field)", borderRadius: "var(--r-sm)" }} />}<figcaption>{label}</figcaption></figure>;
 }
 
 /** Before/after: the older photo on top, cut off at the handle; drag anywhere on the picture to move it. */
@@ -157,7 +164,7 @@ function Photos() {
   const st = useStore();
   const [view, setView] = useState<"slider" | "side">("slider");
   const [pose, setPose] = useState<PhotoMeta["pose"]>("front"), [sel, setSel] = useState<string[]>([]), [busy, setBusy] = useState(false), [err, setErr] = useState(""), [confirm, setConfirm] = useState<string | null>(null);
-  const file = useRef<HTMLInputElement>(null);
+  const file = useRef<HTMLInputElement>(null), photoHint = useHint(st.photos.length > 0);
   const toggle = (id: string) => setSel(s => (s.includes(id) ? s.filter(x => x !== id) : [...s.slice(-1), id]));
   async function add(f: File | undefined) {
     if (!f) return; setBusy(true); setErr("");
@@ -167,8 +174,8 @@ function Photos() {
   }
   const metas = st.photos, pair = sel.map(id => metas.find(m => m.id === id)).filter((m): m is PhotoMeta => !!m).sort((a, b) => (a.date < b.date ? -1 : 1));
   return <section className="card">
-    <div className="row"><h2>Progress photos</h2><Seg value={pose} onChange={setPose} label="Pose" options={[["front", "Front"], ["side", "Side"], ["back", "Back"]]} /></div>
-    <p className="xs muted">Same spot and light, every 2–4 weeks. Private to you.</p>
+    <div className="row"><h2>Progress photos {photoHint.button}</h2><Seg value={pose} onChange={setPose} label="Pose" options={[["front", "Front"], ["side", "Side"], ["back", "Back"]]} /></div>
+    {photoHint.show && <p className="xs muted">Same spot and light, every 2–4 weeks. Private to you.</p>}
     <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={e => add(e.target.files?.[0])} />
     <button className="btn sm" style={{ alignSelf: "flex-start" }} disabled={busy} onClick={() => file.current?.click()}>{busy ? "Saving…" : `Add ${pose} photo`}</button>
     {err && <p className="error">{err}</p>}
