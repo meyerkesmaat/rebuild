@@ -37,7 +37,8 @@ export function Modal({ children, onClose, label }: { children: ReactNode; onClo
       drag="y" dragControls={drag} dragListener={false} dragConstraints={{ top: 0, bottom: 0 }} dragElastic={{ top: 0, bottom: 0.6 }}
       onDragEnd={(_, i) => { if (i.offset.y > 110 || i.velocity.y > 600) { haptic("tap"); close(); } }}
       onAnimationComplete={() => { if (closing) onClose(); }}>
-      <div className="grabzone" onPointerDown={e => drag.start(e)} aria-hidden="true"><div className="grab" /></div>
+      <div className="grabzone" onPointerDown={e => drag.start(e)}><div className="grab" aria-hidden="true" />
+        <button className="sheetx" aria-label="Close" onPointerDown={e => e.stopPropagation()} onClick={() => { haptic("tick"); close(); }}>×</button></div>
       {children}
     </motion.div>
   </motion.div>, document.body);
@@ -103,9 +104,10 @@ export function LineChart({ series, label, band }: { series: Series[]; label: st
 export function Sparkline({ pts, label }: { pts: number[]; label: string }) {
   if (pts.length < 2) return null;
   const W = 120, H = 36, min = Math.min(...pts), max = Math.max(...pts), rng = max - min || 1;
-  const xy = pts.map((v, i) => [(i / (pts.length - 1)) * (W - 6) + 3, H - 4 - ((v - min) / rng) * (H - 8)]);
+  const P = 6; // padding: the end dot is 3.5 px plus its 2 px line
+  const xy = pts.map((v, i) => [(i / (pts.length - 1)) * (W - 2 * P) + P, H - P - ((v - min) / rng) * (H - 2 * P)]);
   const last = xy[xy.length - 1];
-  return <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
+  return <svg className="spark" width={W} height={H} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>
     <polyline className="draw" pathLength={1} points={xy.map(p => p.join(",")).join(" ")} fill="none" stroke="var(--accent)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
     <circle className="popin" cx={last[0]} cy={last[1]} r={3.5} fill="var(--surface)" stroke="var(--accent)" strokeWidth={2} />
   </svg>;

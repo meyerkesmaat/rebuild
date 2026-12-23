@@ -586,3 +586,17 @@ html, body { overflow-x: clip; }
 /* Smallest text is --t-xs. */
 .prboard .v .pill, .tbadge { font-size: var(--t-xs); }
 .cal + .dl, .calwrap .dl { font-size: var(--t-xs); }
+
+/* ===== Fixes from use on the phone (Dec 2026) ===== */
+/* Sheets: content keeps its full height, so a long list scrolls instead of being squeezed and cut off. */
+.sheet > * { flex-shrink: 0; }
+.sheet { -webkit-overflow-scrolling: touch; }
+/* The handle stays at the top while the sheet scrolls, with a close button; the whole strip can be dragged down. */
+.grabzone { position: sticky; top: -18px; z-index: 3; background: var(--bg); padding: 12px 0 14px; border-radius: var(--r-xl) var(--r-xl) 0 0; }
+.sheetx { position: absolute; right: 12px; top: 6px; width: 32px; height: 32px; border: 0; border-radius: var(--r-pill); background: var(--field); color: var(--muted); font: inherit; font-size: var(--t-lg); line-height: 1; display: grid; place-items: center; -webkit-tap-highlight-color: transparent; }
+.sheetx::after { content: ""; position: absolute; inset: -6px; }
+.sheetx:active { transform: scale(.92); }
+/* An app, not a web page: a long press must never start iOS text selection or its blue handles. Typing fields keep it. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
+.spark { overflow: visible; flex: none; }

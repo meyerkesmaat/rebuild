@@ -68,6 +68,9 @@ Inter. Eight sizes, nothing in between:
 - The switch uses `::after` for its knob, so its margin is on `::before`.
 - Keep 14–16 px between neighbouring text links so their margins don't fight.
 - Number entry uses the in-app number pad (`NumInput`), not the iOS keyboard. Weights use the wheel.
+- Text can't be selected anywhere except in typing fields (`user-select: none` on `body`), so a long press never brings up the iOS selection handles.
+- Every sheet can be closed three ways: the × in its sticky top strip, a swipe down on that strip, or a tap outside. Content in a sheet keeps its full height and the sheet scrolls.
+- A ring or highlight on something inside a clipped or scrolling container is drawn inside it (`box-shadow: inset`), never with `outline`, which gets cut off.
 - Every tap that changes something gives a haptic: `tick` for selection, `tap` for an action, `success` for completing, `warning` for a flag.
 
 ## 6. Components

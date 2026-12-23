@@ -154,7 +154,7 @@ function WeekStrip({ date, setDate }: { date: string; setDate: (d: string) => vo
       const did = x && Object.values(x.sets || {}).some(a => a.some(y => y.done));
       const train = !!dayDef(profile, k) && d >= profile.clearance;
       return <button key={d} onClick={() => { if (d !== date) haptic("tick"); setDate(d); }} aria-current={d === date ? "date" : undefined}
-        style={{ flex: 1, border: 0, borderRadius: "var(--r-sm)", padding: "6px 0", background: d === date ? "var(--accent)" : "var(--surface)", color: d === date ? "var(--on-accent)" : "var(--ink)", outline: d === today && d !== date ? "2px solid var(--accent)" : "none", minWidth: 0 }}>
+        style={{ flex: 1, border: 0, borderRadius: "var(--r-sm)", padding: "6px 0", background: d === date ? "var(--accent)" : "var(--surface)", color: d === date ? "var(--on-accent)" : "var(--ink)", boxShadow: d === today && d !== date ? "inset 0 0 0 2px var(--accent)" : "none", minWidth: 0 }}>
         <span style={{ display: "block", fontSize: "var(--t-xs)", fontWeight: 700 }}>{WD[i]}</span>
         <span style={{ display: "block", fontWeight: 800 }}>{parse(d).getDate()}</span>
         <span aria-hidden="true" style={{ display: "block", height: 8, fontSize: "var(--t-xs)", lineHeight: "8px" }}>{did ? "●" : train ? "○" : k === "mt" ? "◆" : ""}</span>
