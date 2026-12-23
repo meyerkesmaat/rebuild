@@ -25,8 +25,16 @@ export function Rate({ value, onChange, label }: { value?: number; onChange: (v:
 }
 
 /** Bottom sheet: slides up, closes by tapping outside, Escape, or swiping down. */
+/** While a sheet is open the page behind it is pinned in place, so a swipe on the sheet can never scroll it (iOS passes the scroll on when the sheet itself has nothing to scroll). */
+let locks = 0, lockY = 0, lockHash = "";
+function lockPage() {
+  if (locks++ === 0) { lockY = window.scrollY; lockHash = location.hash; const s = document.body.style; s.position = "fixed"; s.top = -lockY + "px"; s.left = "0"; s.right = "0"; }
+  return () => { if (--locks === 0) { const s = document.body.style; s.position = ""; s.top = ""; s.left = ""; s.right = ""; window.scrollTo(0, location.hash === lockHash ? lockY : 0); } }; // a sheet that sent you to another tab starts that tab at the top
+}
+
 export function Modal({ children, onClose, label }: { children: ReactNode; onClose: () => void; label: string }) {
   const [closing, setClosing] = useState(false);
+  useEffect(lockPage, []);
   const drag = useDragControls();
   const close = () => setClosing(true);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === "Escape") setClosing(true); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, []);

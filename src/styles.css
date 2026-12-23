@@ -600,3 +600,5 @@ html, body { overflow-x: clip; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, [contenteditable] { -webkit-user-select: text; user-select: text; }
 .spark { overflow: visible; flex: none; }
+/* The dimmed area around a sheet never scrolls anything; the sheet itself scrolls up and down only. */
+.modal { touch-action: none; }
